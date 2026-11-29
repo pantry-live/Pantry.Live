@@ -550,6 +550,13 @@ function bindKeyboardState() {
     clearTimeout(keyboardTimer);
     keyboardTimer = setTimeout(updateKeyboardState, 150);
   });
+  
+  const observer = new MutationObserver(() => {
+    if (!document.body.classList.contains("keyboard-open")) return;
+    clearTimeout(keyboardTimer);
+    keyboardTimer = setTimeout(updateKeyboardState, 150);
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
 }
 
 boot();
