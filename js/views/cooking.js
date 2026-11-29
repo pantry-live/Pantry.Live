@@ -1390,24 +1390,6 @@ function renderForm(recipe) {
     </div>
 
     <form class="form" data-form="recipe" novalidate>
-      <div class="servings">
-        <div>
-          <div class="servings__label">${escapeHtml(t("cooking.servingsLabel"))}</div>
-          <div class="servings__value" data-ref="form-servings-value">${escapeHtml(servingsLabel(recipe?.baseServings || 2))}</div>
-        </div>
-        <div class="servings__controls">
-          <button class="servings__button" type="button" data-action="form-servings-decrease"
-            aria-label="${escapeHtml(t("cooking.decreaseServings"))}">
-            ${icon("minus")}
-          </button>
-          <button class="servings__button" type="button" data-action="form-servings-increase"
-            aria-label="${escapeHtml(t("cooking.increaseServings"))}">
-            ${icon("plus")}
-          </button>
-        </div>
-        <input type="hidden" name="baseServings" value="${recipe?.baseServings || 2}">
-      </div>
-
       <div class="field">
         <label class="field__label" for="recipe-title">${escapeHtml(t("cooking.titleLabel"))}</label>
         <input class="input" type="text" id="recipe-title" name="title"
@@ -1438,6 +1420,24 @@ function renderForm(recipe) {
             aria-label="${escapeHtml(t("cooking.subcategoryPlaceholder"))}"
             placeholder="${escapeHtml(t("cooking.subcategoryPlaceholder"))}">
         </div>
+      </div>
+
+      <div class="field">
+        <span class="field__label">${escapeHtml(t("cooking.servingsLabel"))}</span>
+        <div class="stepper">
+          <button class="stepper__button" type="button" data-action="form-servings-decrease"
+            aria-label="${escapeHtml(t("cooking.decreaseServings"))}">
+            ${icon("minus")}
+          </button>
+          <span class="stepper__value" data-ref="form-servings-value" aria-live="polite">
+            ${escapeHtml(servingsLabel(recipe?.baseServings || 2))}
+          </span>
+          <button class="stepper__button" type="button" data-action="form-servings-increase"
+            aria-label="${escapeHtml(t("cooking.increaseServings"))}">
+            ${icon("plus")}
+          </button>
+        </div>
+        <input type="hidden" name="baseServings" value="${recipe?.baseServings || 2}">
       </div>
 
       <div class="field">
