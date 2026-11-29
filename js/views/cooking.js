@@ -124,7 +124,7 @@ function showDetail(id) {
   state.selected.clear();
   state.mode = "detail";
   state.recipeId = id;
-  state.servings = 2;
+  state.servings = store.getRecipe(id)?.baseServings || 2;
   paint();
 }
 
@@ -215,6 +215,12 @@ function handleClick(event) {
       case "cancel-form":
         cancelForm();
         return;
+      case "form-servings-decrease":
+        changeFormServings(-1);
+        return;
+      case "form-servings-increase":
+        changeFormServings(1);
+        return;  
       default:
         return;
     }
@@ -1384,6 +1390,24 @@ function renderForm(recipe) {
     </div>
 
     <form class="form" data-form="recipe" novalidate>
+      <div class="servings">
+        <div>
+          <div class="servings__label">${escapeHtml(t("cooking.servingsLabel"))}</div>
+          <div class="servings__value" data-ref="form-servings-value">${escapeHtml(servingsLabel(recipe?.baseServings || 2))}</div>
+        </div>
+        <div class="servings__controls">
+          <button class="servings__button" type="button" data-action="form-servings-decrease"
+            aria-label="${escapeHtml(t("cooking.decreaseServings"))}">
+            ${icon("minus")}
+          </button>
+          <button class="servings__button" type="button" data-action="form-servings-increase"
+            aria-label="${escapeHtml(t("cooking.increaseServings"))}">
+            ${icon("plus")}
+          </button>
+        </div>
+        <input type="hidden" name="baseServings" value="${recipe?.baseServings || 2}">
+      </div>
+
       <div class="field">
         <label class="field__label" for="recipe-title">${escapeHtml(t("cooking.titleLabel"))}</label>
         <input class="input" type="text" id="recipe-title" name="title"
@@ -1448,6 +1472,18 @@ function renderForm(recipe) {
   });
 }
 
+function changeFormServings(delta) {
+  const form = root?.querySelector('[data-form="recipe"]');
+  if (!form) return;
+
+  const current = Number(form.elements.baseServings.value) || 2;
+  const next = Math.min(SERVINGS_MAX, Math.max(SERVINGS_MIN, current + delta));
+  form.elements.baseServings.value = String(next);
+
+  const label = form.querySelector('[data-ref="form-servings-value"]');
+  if (label) label.textContent = servingsLabel(next);
+}
+
 function saveRecipeForm(form) {
   const elements = form.elements;
   const title = String(elements.title.value || "").trim();
@@ -1484,7 +1520,7 @@ function saveRecipeForm(form) {
   if (existingCategory) {
     finalCategory = existingCategory;
   } else {
-    const result = store.addCategory(finalCategory);
+  const result = store.addCategory(finalCategory);
     if (!result.ok) {
       showError(t("cooking.categoryRequired"), elements.newCategory);
       return;
@@ -1507,7 +1543,7 @@ function saveRecipeForm(form) {
     if (existingSubcategory) {
       finalSubcategory = existingSubcategory;
     } else {
-      const subResult = store.addSubcategory(finalCategory, newName);
+    const subResult = store.addSubcategory(finalCategory, newName);
       if (!subResult.ok) {
         showError(t("common.error"), elements.newSubcategory);
         return;
@@ -1526,7 +1562,8 @@ function saveRecipeForm(form) {
     category: finalCategory,
     subcategory: finalSubcategory,
     ingredients,
-    steps
+    steps,
+    baseServings: elements.baseServings.value
   };
 
   const wasEditing = Boolean(state.recipeId);
