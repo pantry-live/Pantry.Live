@@ -61,6 +61,17 @@ function timestamp(value) {
   return Number.isFinite(time) ? time : 0;
 }
 
+const SERVINGS_MIN = 1;
+const SERVINGS_MAX = 99;
+const SERVINGS_DEFAULT = 2;
+
+function cleanServings(value) {
+  if (value === undefined || value === null || value === "") return SERVINGS_DEFAULT;
+  const number = Math.round(Number(value));
+  if (!Number.isFinite(number)) return SERVINGS_DEFAULT;
+  return Math.min(SERVINGS_MAX, Math.max(SERVINGS_MIN, number));
+}
+
 function normalizeRecipe(raw) {
   if (!raw || typeof raw !== "object") return null;
 
@@ -75,8 +86,7 @@ function normalizeRecipe(raw) {
     subcategory: String(raw.subcategory || "").trim(),
     ingredients: String(raw.ingredients || ""),
     steps: String(raw.steps || ""),
-    // The app always uses two base servings; this keeps old data compatible.
-    baseServings: 2,
+    baseServings: cleanServings(raw.baseServings),
     createdAt: typeof raw.createdAt === "string" ? raw.createdAt : now,
     updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : now
   };
@@ -515,7 +525,7 @@ function touch() {
   scheduleSave(false);
 }
 
-export function addRecipe({ title, category, subcategory, ingredients, steps }) {
+export function addRecipe({ title, category, subcategory, ingredients, steps, baseServings }) {
   if (!state) return null;
 
   const cleanTitle = String(title || "").trim();
@@ -529,7 +539,7 @@ export function addRecipe({ title, category, subcategory, ingredients, steps }) 
     subcategory: String(subcategory || "").trim(),
     ingredients: String(ingredients || ""),
     steps: String(steps || ""),
-    baseServings: 2,
+    baseServings: cleanServings(baseServings),
     createdAt: now,
     updatedAt: now
   };
@@ -554,6 +564,7 @@ export function updateRecipe(id, changes) {
   if (changes.subcategory !== undefined) recipe.subcategory = String(changes.subcategory || "").trim();
   if (changes.ingredients !== undefined) recipe.ingredients = String(changes.ingredients || "");
   if (changes.steps !== undefined) recipe.steps = String(changes.steps || "");
+  if (changes.baseServings !== undefined) recipe.baseServings = cleanServings(changes.baseServings);
 
   recipe.updatedAt = new Date().toISOString();
   touch();
