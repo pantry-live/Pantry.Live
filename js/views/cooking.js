@@ -1437,6 +1437,7 @@ function renderForm(recipe) {
             ${icon("plus")}
           </button>
         </div>
+        <p class="field__hint">${escapeHtml(t("cooking.servingsHint"))}</p>
         <input type="hidden" name="baseServings" value="${recipe?.baseServings || 2}">
       </div>
 
