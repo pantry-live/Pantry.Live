@@ -11,7 +11,7 @@ import { KEYWORD_RULES } from "./keywords.js";
 import { defaultCategories, t } from "./i18n.js";
 import * as store from "./store.js";
 
-const FIELD_PATTERN = /^(Title|Category|Subcategory|Tags):(.*)$/i;
+const FIELD_PATTERN = /^(Title|Category|Subcategory|Servings|Tags):(.*)$/i;
 const SECTION_PATTERN = /^(Ingredients|Steps):\s*$/i;
 
 /** Read one recipe from the text layout used by the export. */

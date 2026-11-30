@@ -7,6 +7,7 @@
  *   Title: Lentil curry
  *   Category: Dinner
  *   Subcategory: Curry
+ *   Servings: 4
  *   Tags:
  *
  *   Ingredients:
