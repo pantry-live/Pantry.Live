@@ -17,7 +17,7 @@ const SECTION_PATTERN = /^(Ingredients|Steps):\s*$/i;
 /** Read one recipe from the text layout used by the export. */
 export function parseRecipeText(text) {
   const lines = String(text || "").replace(/\r\n?/g, "\n").split("\n");
-  const fields = { title: "", category: "", subcategory: "", tags: "" };
+  const fields = { title: "", category: "", subcategory: "", servings: "", tags: "" };
   const sections = { ingredients: [], steps: [] };
   let section = null;
 
@@ -43,6 +43,7 @@ export function parseRecipeText(text) {
     title: fields.title,
     category: fields.category,
     subcategory: fields.subcategory,
+    servings: fields.servings,
     tags: fields.tags,
     ingredients: sections.ingredients.join("\n"),
     steps: sections.steps.join("\n")
@@ -193,7 +194,8 @@ export async function importFile(file) {
       category: placement.category,
       subcategory: placement.subcategory,
       ingredients: parsed.ingredients,
-      steps: parsed.steps
+      steps: parsed.steps,
+      baseServings: parseInt(parsed.servings, 10) || undefined
     });
 
     if (recipe) imported += 1;

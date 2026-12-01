@@ -11,6 +11,7 @@ import { getAiIdToken } from "./ai-auth.js";
 const WORKER_URL = "https://pantry-live-proxy.pantry-live.workers.dev";
 const REQUEST_TIMEOUT_MS = 30000;
 const RECIPE_FIELDS = ["title", "category", "subcategory", "ingredients", "steps"];
+const REQUIRED_RECIPE_FIELDS = ["title", "ingredients", "steps"];
 
 class BrainstormError extends Error {
   constructor(code, details = {}) {
@@ -165,6 +166,18 @@ function buildRecipePrompt(answers = {}, categories = []) {
 
 /* ---------------------------- Gemini request ----------------------------- */
 
+const WORKER_ERROR_CODES = {
+  daily_limit: "dailyLimit",
+  too_many_requests: "tooManyRequests",
+  upstream_rate_limited: "upstreamRateLimited",
+  upstream_unavailable: "server",
+  signin_expired: "invalidKey",
+  not_tester: "permission",
+  request_too_long: "request",
+  bad_request: "request",
+  request_aborted: "aborted"
+};
+
 function parseErrorInfo(raw) {
   try {
     const error = JSON.parse(raw)?.error;
@@ -174,6 +187,7 @@ function parseErrorInfo(raw) {
     const reason = details.find((detail) => typeof detail?.reason === "string")?.reason || "";
 
     return {
+      code: String(error.code || ""),
       apiStatus: String(error.status || ""),
       reason: String(reason),
       message: String(error.message || "")
@@ -184,6 +198,9 @@ function parseErrorInfo(raw) {
 }
 
 function statusToCode(status, info) {
+  const workerCode = WORKER_ERROR_CODES[info?.code];
+  if (workerCode) return workerCode;
+
   const reason = info?.reason || "";
   const apiStatus = info?.apiStatus || "";
   const message = info?.message || "";
@@ -221,6 +238,23 @@ function extractResponseText(payload) {
     .trim();
 }
 
+function normalizeRecipe(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+
+  const recipe = {};
+  for (const field of RECIPE_FIELDS) {
+    recipe[field] = typeof value[field] === "string"
+      ? value[field].replace(/\r\n?/g, "\n").trim()
+      : "";
+  }
+
+  for (const field of REQUIRED_RECIPE_FIELDS) {
+    if (!recipe[field]) return null;
+  }
+
+  return recipe;
+}
+
 function parseRecipe(text) {
   let parsed;
 
@@ -230,19 +264,8 @@ function parseRecipe(text) {
     throw new BrainstormError("malformed");
   }
 
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    throw new BrainstormError("malformed");
-  }
-
-  const recipe = {};
-  for (const field of RECIPE_FIELDS) {
-    if (typeof parsed[field] !== "string") throw new BrainstormError("malformed");
-
-    const value = parsed[field].replace(/\r\n?/g, "\n").trim();
-    if (!value) throw new BrainstormError("malformed");
-    recipe[field] = value;
-  }
-
+  const recipe = normalizeRecipe(parsed);
+  if (!recipe) throw new BrainstormError("malformed");
   return recipe;
 }
 
@@ -292,6 +315,9 @@ export async function generateRecipe(answers, categories, { signal } = {}) {
     } catch {
       throw new BrainstormError("malformed");
     }
+
+    const direct = normalizeRecipe(payload?.recipe);
+    if (direct) return direct;
 
     const text = extractResponseText(payload);
     if (!text) throw new BrainstormError("malformed");

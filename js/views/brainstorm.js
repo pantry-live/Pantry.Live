@@ -12,21 +12,50 @@ import { openManual } from "../manual.js";
 import { parseRecipeText } from "../importer.js";
 import { buildChatPrompt, stripCodeFences } from "../brainstorm-prompt.js";
 import { generateRecipe } from "../brainstorm-api.js";
-import { hasAiSession, onAiSessionChange, renderAiSignIn } from "../ai-auth.js";
+import { clearAiSession, hasAiSession, onAiSessionChange, renderAiSignIn } from "../ai-auth.js";
+import { getErrorAction, nextDailyReset } from "../brainstorm-errors.js";
 import * as store from "../store.js";
 
 let activeController = null;
 let mountedRoot = null;
 let wizardDraft = null; // { step, answers, mode } while the wizard is open
 let pendingResult = null;
+let pendingReauthAnswers = null;
+let retryTimer = null;
 
 // The notice is shown once per sign-in. It is kept in memory only.
 let aiNoticeAccepted = false;
 let aiNoticeOpen = false;
+let noticeContinue = null;
+
+function stopRetryTimer() {
+  if (retryTimer === null) return;
+  window.clearInterval(retryTimer);
+  retryTimer = null;
+}
 
 onAiSessionChange((signedIn) => {
   if (!signedIn) {
     aiNoticeAccepted = false;
+    pendingReauthAnswers = null;
+  }
+
+  // A sign-in from the expired-session error resumes the same generation.
+  if (signedIn && pendingReauthAnswers) {
+    const answers = pendingReauthAnswers;
+
+    const resume = () => {
+      pendingReauthAnswers = null;
+      if (mountedRoot?.isConnected) runGeneration(mountedRoot, answers);
+    };
+
+    if (!aiNoticeAccepted) {
+      if (mountedRoot?.isConnected) showAiNotice(resume);
+      return;
+    }
+
+    resume();
+    return;
   }
 
   // Re-draw when the user signs in or out for AI.
@@ -37,7 +66,10 @@ onAiSessionChange((signedIn) => {
   }
 });
 
-function showAiNotice() {
+function showAiNotice(onContinue) {
+  if (onContinue) noticeContinue = onContinue;
+  if (aiNoticeOpen) return;
+
   aiNoticeOpen = true;
   openModal({
     title: t("brainstorm.aiNoticeTitle"),
@@ -48,12 +80,15 @@ function showAiNotice() {
     closable: false,
     onClose: () => {
       aiNoticeOpen = false;
+      noticeContinue = null;
     },
     actions: [
       {
         label: t("brainstorm.aiNoticeCancel"),
         variant: "secondary",
         onClick: () => {
+          noticeContinue = null;
+          pendingReauthAnswers = null;
           clearAiSession(); // Signs out of built-in AI; the listener above redraws the tab.
         }
       },
@@ -61,6 +96,9 @@ function showAiNotice() {
         label: t("brainstorm.aiNoticeContinue"),
         onClick: () => {
           aiNoticeAccepted = true;
+          const next = noticeContinue;
+          noticeContinue = null;
+          next?.();
         }
       }
     ]
@@ -69,6 +107,8 @@ function showAiNotice() {
 
 export function render(root) {
   mountedRoot = root;
+  stopRetryTimer();
+  pendingReauthAnswers = null;
 
   if (!hasAiSession()) {
     renderModeChoice(root);
@@ -89,6 +129,9 @@ export function render(root) {
 /* ------------------------------- Ready ---------------------------------- */
 
 function renderHome(root) {
+  stopRetryTimer();
+  pendingReauthAnswers = null;
+
   if (!hasAiSession()) renderModeChoice(root);
   else renderReady(root);
 }
@@ -632,6 +675,9 @@ function renderPreview(recipe) {
 }
 
 function renderPrompt(root, answers) {
+  stopRetryTimer();
+  pendingReauthAnswers = null;
+
   const prompt = buildChatPrompt(answers, store.getCategories());
 
   root.innerHTML = `
@@ -777,17 +823,6 @@ async function copyPrompt(prompt) {
 
 /* ------------------------- Generation and result ------------------------ */
 
-const GENERATION_ERROR_KEYS = {
-  invalidKey: "brainstorm.errorInvalidKey",
-  permission: "brainstorm.errorPermission",
-  rateLimit: "brainstorm.errorRateLimit",
-  modelUnavailable: "brainstorm.errorModelUnavailable",
-  request: "brainstorm.errorRequest",
-  server: "brainstorm.errorServer",
-  network: "brainstorm.errorNetwork",
-  malformed: "brainstorm.errorMalformed"
-};
-
 function renderLoading(root, controller) {
   root.innerHTML = `
     <div class="page-header">
@@ -820,8 +855,112 @@ function renderLoading(root, controller) {
   });
 }
 
+function formatResetMoment(timestamp) {
+  const locale = getLanguageMeta().locale;
+  const date = new Date(timestamp);
+  const dateText = new Intl.DateTimeFormat(locale, {
+    day: "numeric",
+    month: "long"
+  }).format(date);
+  const timeText = new Intl.DateTimeFormat(locale, {
+    hour: "2-digit",
+    minute: "2-digit"
+  }).format(date);
+
+  return t("brainstorm.errorRateLimitReset", { date: dateText, time: timeText });
+}
+
+function startRetryCountdown(root, seconds) {
+  const button = root.querySelector('[data-action="retry"]');
+  const note = root.querySelector('[data-ref="retry-wait"]');
+  const status = root.querySelector('[data-ref="retry-status"]');
+  if (!button || !note) return;
+
+  let remaining = seconds;
+
+  const update = () => {
+    if (!root.isConnected) {
+      stopRetryTimer();
+      return;
+    }
+
+    if (remaining <= 0) {
+      stopRetryTimer();
+      button.disabled = false;
+      note.textContent = t("brainstorm.retryReady");
+      if (status) status.textContent = t("brainstorm.retryReady");
+      return;
+    }
+
+    note.textContent = t("brainstorm.retryCountdown", { seconds: remaining });
+    remaining -= 1;
+  };
+
+  update();
+  retryTimer = window.setInterval(update, 1000);
+}
+
 function renderGenerationError(root, answers, error) {
-  const messageKey = GENERATION_ERROR_KEYS[error?.code] || "brainstorm.errorServer";
+  stopRetryTimer();
+
+  const action = getErrorAction(error?.code);
+  pendingReauthAnswers = action.action === "reauth" ? answers : null;
+
+  const showOwnChat = action.action === "none";
+  const showChange = action.action === "reauth"
+    || action.action === "retry"
+    || action.action === "wait";
+
+  let primaryAction = "";
+  if (action.action === "reauth") {
+    primaryAction = '<div data-ref="ai-signin"></div>';
+  } else if (action.action === "retry" || action.action === "wait") {
+    primaryAction = `
+      <button class="button" type="button" data-action="retry"
+        ${action.action === "wait" ? "disabled" : ""}>
+        ${escapeHtml(t("brainstorm.tryAgain"))}
+      </button>
+    `;
+  } else if (action.action === "change") {
+    primaryAction = `
+      <button class="button" type="button" data-action="change">
+        ${escapeHtml(t("brainstorm.changeAnswers"))}
+      </button>
+    `;
+  }
+
+  const secondaryAction = showOwnChat
+    ? `
+      <button class="button button--secondary" type="button" data-action="own-chat">
+        ${escapeHtml(t("brainstorm.useOwnChatBtn"))}
+      </button>
+    `
+    : showChange
+      ? `
+        <button class="button button--secondary" type="button" data-action="change">
+          ${escapeHtml(t("brainstorm.changeAnswers"))}
+        </button>
+      `
+      : "";
+
+  const resetNote = action.showReset
+    ? `<p class="brainstorm-note">${escapeHtml(formatResetMoment(nextDailyReset()))}</p>`
+    : "";
+
+  const reauthHint = action.action === "reauth"
+    ? `<p class="brainstorm-note">${escapeHtml(t("brainstorm.reauthHint"))}</p>`
+    : "";
+
+  const waitNote = action.action === "wait"
+    ? `
+      <p class="brainstorm-note" data-ref="retry-wait" aria-hidden="true">
+        ${escapeHtml(t("brainstorm.retryCountdown", { seconds: action.waitSeconds }))}
+      </p>
+      <p class="visually-hidden" data-ref="retry-status" role="status" aria-live="polite">
+        ${escapeHtml(t("brainstorm.retryCountdown", { seconds: action.waitSeconds }))}
+      </p>
+    `
+    : "";
 
   root.innerHTML = `
     <div class="page-header">
@@ -836,27 +975,40 @@ function renderGenerationError(root, answers, error) {
     <section class="brainstorm-card brainstorm-error" role="alert">
       <div class="brainstorm-card__body">
         <h2 class="brainstorm-card__title">${escapeHtml(t("brainstorm.errorTitle"))}</h2>
-        <p class="brainstorm-card__text">${escapeHtml(t(messageKey))}</p>
+        <p class="brainstorm-card__text">${escapeHtml(t(action.messageKey))}</p>
+        ${resetNote}
+        ${reauthHint}
 
         <div class="brainstorm-actions">
-          <button class="button" type="button" data-action="retry">
-            ${escapeHtml(t("brainstorm.tryAgain"))}
-          </button>
-          <button class="button button--secondary" type="button" data-action="change">
-            ${escapeHtml(t("brainstorm.changeAnswers"))}
-          </button>
+          ${primaryAction}
+          ${secondaryAction}
         </div>
+
+        ${waitNote}
       </div>
     </section>
   `;
 
-  root.querySelector('[data-action="retry"]')?.addEventListener("click", () => {
-    runGeneration(root, answers);
-  });
-
   root.querySelector('[data-action="change"]')?.addEventListener("click", () => {
     openWizard(root, answers, "AI");
   });
+
+  if (action.action === "reauth") {
+    const signInSlot = root.querySelector('[data-ref="ai-signin"]');
+    renderAiSignIn(signInSlot).catch(() => {
+      if (signInSlot) signInSlot.hidden = true;
+    });
+  } else if (action.action === "retry" || action.action === "wait") {
+    root.querySelector('[data-action="retry"]')?.addEventListener("click", () => {
+      runGeneration(root, answers);
+    });
+
+    if (action.action === "wait") startRetryCountdown(root, action.waitSeconds);
+  } else if (action.action === "none") {
+    root.querySelector('[data-action="own-chat"]')?.addEventListener("click", () => {
+      renderPrompt(root, answers);
+    });
+  }
 
   window.requestAnimationFrame(() => {
     root.querySelector('[data-ref="title"]')?.focus();
@@ -886,7 +1038,8 @@ function renderResult(root, answers, recipe) {
         <div>
           <h2 class="brainstorm-result__title">${escapeHtml(recipe.title)}</h2>
           <p class="brainstorm-result__meta">
-            ${escapeHtml(recipe.category)} · ${escapeHtml(recipe.subcategory)}
+            ${escapeHtml(recipe.category || t("brainstorm.previewNoCategory"))} ·
+            ${escapeHtml(recipe.subcategory || t("brainstorm.previewNoSubcategory"))}
           </p>
         </div>
 
@@ -960,7 +1113,13 @@ function addRecipeToPantry(root, recipe, button) {
 }
 
 async function runGeneration(root, answers) {
+  stopRetryTimer();
   if (activeController) return;
+
+  if (!hasAiSession()) {
+    renderGenerationError(root, answers, { code: "invalidKey" });
+    return;
+  }
 
   const controller = new AbortController();
   activeController = controller;
@@ -975,6 +1134,7 @@ async function runGeneration(root, answers) {
     if (mountedRoot?.isConnected) renderResult(mountedRoot, answers, recipe);
   } catch (error) {
     if (controller.signal.aborted || error?.code === "aborted") return;
+    if (activeController === controller) activeController = null;
     if (mountedRoot?.isConnected) renderGenerationError(mountedRoot, answers, error);
   } finally {
     if (activeController === controller) activeController = null;
@@ -1041,6 +1201,9 @@ function savePromptRecipe(root, answers, button) {
 }
 
 function openWizard(root, initialAnswers, mode = "AI", initialStep = 1) {
+  stopRetryTimer();
+  pendingReauthAnswers = null;
+
   const answers = createAnswers(initialAnswers);
   let step = initialStep;
 

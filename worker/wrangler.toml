@@ -7,10 +7,22 @@ compatibility_date = "2026-01-01"
 binding = "PANTRY_KV"
 id = "58ff3d1f6da44da2ad03994627d324e6"
 
+[[durable_objects.bindings]]
+name = "QUOTA"
+class_name = "QuotaDurableObject"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["QuotaDurableObject"]
+
 [vars]
 GOOGLE_CLIENT_ID = "931539024578-ff9n1a77fceu5vgg7agesbpsr2bfeits.apps.googleusercontent.com"
+DAILY_LIMIT = "20"
+RESERVATION_TTL_SECONDS = "120"
+ATTEMPT_LIMIT = "10"
+ATTEMPT_WINDOW_SECONDS = "600"
 
 [[ratelimits]]
 name = "RATE_LIMITER"
 namespace_id = "1001"
-simple = { limit = 30, period = 60 }   # 30 requests per IP per 60 seconds
+simple = { limit = 60, period = 60 }   # 60 requests per IP per 60 seconds

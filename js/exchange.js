@@ -28,6 +28,7 @@ export function formatRecipeText(recipe) {
     `Title: ${recipe.title}`,
     `Category: ${recipe.category || ""}`,
     `Subcategory: ${recipe.subcategory || ""}`,
+    `Servings: ${recipe.baseServings || 2}`,
     "Tags:",
     "",
     "Ingredients:",
