@@ -47,7 +47,13 @@ function categorySection(categories) {
   ].join("\n");
 }
 
-function outputSection(languageName) {
+export function unitsInstruction(units) {
+  return units === "us"
+    ? "Use US units only (oz, lb, cups, tbsp, tsp, °F). Do not add metric equivalents."
+    : "Use metric units only (g, kg, ml, l, °C). Do not add imperial or US equivalents.";
+}
+
+function outputSection(languageName, units) {
   return [
     "Output format:",
     "Return the recipe in chat using exactly this plain-text layout.",
@@ -70,7 +76,7 @@ function outputSection(languageName) {
     "One ingredient per line. Put the quantity first on every line.",
     "One step per line. Do not add step numbers.",
     "The ingredients list must be one flat list of every ingredient needed for the finished recipe, with no grouping headers or section labels.",
-    "Use metric quantities first, with imperial equivalents in parentheses where practical."
+    unitsInstruction(units)
   ].join("\n");
 }
 
@@ -79,9 +85,9 @@ function outputSection(languageName) {
  * categories. The same answers, categories, and UI language always produce the
  * same text.
  */
-export function buildChatPrompt(answers = {}, categories = []) {
+export function buildChatPrompt(answers = {}, categories = [], units = "metric", language = "en") {
   const isPantry = answers.source === "pantry";
-  const languageName = getLanguageMeta().nativeName;
+  const languageName = getLanguageMeta(language).nativeName;
   const categoryList = (Array.isArray(categories) ? categories : [])
     .map((category) => String(category || "").trim())
     .filter(Boolean);
@@ -89,7 +95,7 @@ export function buildChatPrompt(answers = {}, categories = []) {
   const shared = [
     categorySection(categoryList),
     "",
-    outputSection(languageName)
+    outputSection(languageName, units)
   ].join("\n");
 
   if (isPantry) {
@@ -119,7 +125,7 @@ export function buildChatPrompt(answers = {}, categories = []) {
       "9. If an inventory item conflicts with a dietary restriction or allergy, omit it and do not add it.",
       "10. Keep the recipe practical for a standard home kitchen and a normal home cook.",
       "11. If a core ingredient is missing, choose a sensible common substitution directly in the ingredient list and steps rather than adding a separate substitutions section.",
-      "12. Use clear ingredient quantities, metric first with imperial equivalents where practical.",
+      "12. Use clear ingredient quantities. " + unitsInstruction(units),
       "13. Write clear, chronological steps.",
       "",
       'Do not include separate "Ingredients Used from Inventory", "Standard Staples Added", or "Substitution Alternatives" sections.',
@@ -148,7 +154,7 @@ export function buildChatPrompt(answers = {}, categories = []) {
     "3. Build a complete recipe from scratch. Do not assume any ingredients are already available.",
     "4. Keep the recipe practical for a standard home kitchen and a normal home cook.",
     "5. Keep the total recipe within the maximum time.",
-    "6. Use clear ingredient quantities, metric first with imperial equivalents where practical.",
+    "6. Use clear ingredient quantities. " + unitsInstruction(units),
     "7. Write clear, chronological steps.",
     "",
     "Do not include a metadata block, difficulty, chef's tip, or substitutions section. The response must contain only the plain-text recipe layout below.",

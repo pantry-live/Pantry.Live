@@ -7,6 +7,8 @@
 
 import { getLanguageMeta, t } from "./i18n.js";
 import { getAiIdToken } from "./ai-auth.js";
+import { unitsInstruction } from "./brainstorm-prompt.js";
+import * as store from "./store.js";
 
 const WORKER_URL = "https://pantry-live-proxy.pantry-live.workers.dev";
 const REQUEST_TIMEOUT_MS = 30000;
@@ -69,7 +71,7 @@ function categorySection(categories) {
   ].join("\n");
 }
 
-function outputContract(languageName) {
+function outputContract(languageName, units) {
   return [
     "Output contract:",
     "- Create exactly one recipe for exactly 2 servings.",
@@ -85,14 +87,14 @@ function outputContract(languageName) {
     "}",
     "- Every field must be a non-empty string. Use \\n between lines inside ingredients and steps.",
     '- The "ingredients" field must be one flat list of every ingredient needed for the finished recipe, one per line, quantity first, with no grouping headers or section labels.',
-    "- Use metric quantities first, with imperial equivalents in parentheses where practical.",
+    `- ${unitsInstruction(units)}`,
     '- The "steps" field must contain clear chronological steps, one per line, without leading numbers because the app renders them as an ordered list.'
   ].join("\n");
 }
 
-function buildRecipePrompt(answers = {}, categories = []) {
+function buildRecipePrompt(answers = {}, categories = [], units = "metric", language = "en") {
   const isPantry = answers.source === "pantry";
-  const languageName = getLanguageMeta().nativeName;
+  const languageName = getLanguageMeta(language).nativeName;
   const categoryList = (Array.isArray(categories) ? categories : [])
     .map((category) => String(category || "").trim())
     .filter(Boolean);
@@ -100,7 +102,7 @@ function buildRecipePrompt(answers = {}, categories = []) {
   const shared = [
     categorySection(categoryList),
     "",
-    outputContract(languageName)
+    outputContract(languageName, units)
   ].join("\n");
 
   if (isPantry) {
@@ -128,7 +130,7 @@ function buildRecipePrompt(answers = {}, categories = []) {
       "8. If an inventory item conflicts with a dietary restriction or allergy, omit it and do not add it.",
       "9. Keep the recipe practical for a standard home kitchen and a normal home cook.",
       "10. If a core ingredient is missing, choose a sensible common substitution directly in the ingredient list and steps rather than adding a separate substitutions section.",
-      "11. Use clear ingredient quantities, metric first with imperial equivalents where practical.",
+      "11. Use clear ingredient quantities. " + unitsInstruction(units),
       "12. Write clear, chronological steps.",
       "",
       'Do not include separate "Ingredients Used from Inventory", "Standard Staples Added", or "Substitution Alternatives" sections. The app accepts only one flat "ingredients" string.',
@@ -155,7 +157,7 @@ function buildRecipePrompt(answers = {}, categories = []) {
     "2. Build a complete recipe from scratch. Do not assume any ingredients are already available.",
     "3. Keep the recipe practical for a standard home kitchen and a normal home cook.",
     "4. Keep the total recipe within the maximum time.",
-    "5. Use clear ingredient quantities, metric first with imperial equivalents where practical.",
+    "5. Use clear ingredient quantities. " + unitsInstruction(units),
     "6. Write clear, chronological steps.",
     "",
     "Do not include a metadata block, difficulty, chef's tip, or substitutions section. The response must contain only the five fields in the output contract.",
@@ -301,7 +303,7 @@ export async function generateRecipe(answers, categories, { signal } = {}) {
         "Authorization": "Bearer " + token
       },
       body: JSON.stringify({
-        prompt: buildRecipePrompt(answers, categories)
+        prompt: buildRecipePrompt(answers, categories, store.getSettings().units, store.getSettings().language)
       }),
       signal: controller.signal
     });

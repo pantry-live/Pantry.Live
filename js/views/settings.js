@@ -16,6 +16,7 @@ export function render(root, ctx) {
   ctx.setBack(() => ctx.closeSettings());
 
   const language = store.getSettings().language || "en";
+  const units = store.getSettings().units || "metric";
   const brainstormConnected = hasConnection();
 
   root.innerHTML = `
@@ -44,6 +45,28 @@ export function render(root, ctx) {
             </select>
           </div>
         </div>
+      </section>
+
+      <section class="settings-card" aria-label="${escapeHtml(t("settings.units"))}">
+        <div class="settings-row">
+          <div class="settings-row__text">
+            <div class="settings-row__title">${escapeHtml(t("settings.units"))}</div>
+          </div>
+          <div class="settings-row__control">
+            <label class="visually-hidden" for="settings-units">
+              ${escapeHtml(t("settings.units"))}
+            </label>
+            <select class="select" id="settings-units" data-ref="units">
+              <option value="metric" ${units === "metric" ? "selected" : ""}>
+                ${escapeHtml(t("settings.unitsMetric"))}
+              </option>
+              <option value="us" ${units === "us" ? "selected" : ""}>
+                ${escapeHtml(t("settings.unitsUs"))}
+              </option>
+            </select>
+          </div>
+        </div>
+        <div class="settings-row__desc">${escapeHtml(t("settings.unitsHint"))}</div>
       </section>
 
       <div class="settings-tiles">
@@ -114,6 +137,11 @@ export function render(root, ctx) {
     ctx.updateChrome();
     ctx.rerender();
     toast(t("settings.languageChanged"), "success");
+  });
+
+  root.querySelector('[data-ref="units"]')?.addEventListener("change", (event) => {
+    store.setUnits(event.target.value);
+    toast(t("settings.unitsChanged"), "success");
   });
 
   root.addEventListener("click", (event) => {

@@ -678,7 +678,7 @@ function renderPrompt(root, answers) {
   stopRetryTimer();
   pendingReauthAnswers = null;
 
-  const prompt = buildChatPrompt(answers, store.getCategories());
+  const prompt = buildChatPrompt(answers, store.getCategories(), store.getSettings().units, store.getSettings().language);
 
   root.innerHTML = `
     <div class="page-header">

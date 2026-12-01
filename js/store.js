@@ -133,7 +133,8 @@ function normalizeData(raw, detectedLanguage = "en") {
       language: normalizeLanguage(settingsSource.language || detectedLanguage || "en"),
       languageConfirmed: Boolean(settingsSource.languageConfirmed),
       welcomeSeen: Boolean(settingsSource.welcomeSeen),
-      tutorialSeen: Boolean(settingsSource.tutorialSeen)
+      tutorialSeen: Boolean(settingsSource.tutorialSeen),
+      units: settingsSource.units === "us" ? "us" : "metric"
     },
     updatedAt: typeof source.updatedAt === "string"
       ? source.updatedAt
@@ -668,6 +669,14 @@ export function setLanguage(language) {
   applyLanguage(next);
   touch();
   emit({ type: "language", language: next });
+}
+
+export function setUnits(units) {
+  if (!state) return;
+  const next = units === "us" ? "us" : "metric";
+  if (state.data.settings.units === next) return;
+  state.data.settings.units = next;
+  touch();
 }
 
 export function confirmLanguage(language) {
