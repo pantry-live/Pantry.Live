@@ -7,11 +7,19 @@
  */
 
 import {
+  CATEGORY_FALLBACK,
+  CATEGORY_KEYS,
+  categoryLabel,
   getBackCommands,
   getLanguageMeta,
   getVoiceCommands,
+  resolveFormCategory,
+  resolveFormSubcategory,
   servingsLabel,
-  t
+  subcategoryKeys,
+  subcategoryLabel,
+  t,
+  toggleFormSubcategory
 } from "../i18n.js";
 import {
   ingredientName,
@@ -57,7 +65,6 @@ export function render(container, appContext) {
   root.addEventListener("click", handleClick);
   root.addEventListener("input", handleInput);
   root.addEventListener("submit", handleSubmit);
-  root.addEventListener("change",handleChange);
 
   paint();
   return cleanup;
@@ -155,7 +162,7 @@ function handleClick(event) {
         showForm();
         return;
       case "edit-menu":
-        openEditMenu();
+        enterEditMode();
         return;
       case "cancel-edit":
         exitEditMode();
@@ -183,9 +190,6 @@ function handleClick(event) {
         return;
       case "add-first":
         showForm();
-        return;
-      case "add-subcategory":
-        openSubcategoryEditor();
         return;
       case "clear-filters":
         state.query = "";
@@ -226,6 +230,18 @@ function handleClick(event) {
     }
   }
 
+  const formCategoryButton = event.target.closest("[data-form-category]");
+  if (formCategoryButton && root.contains(formCategoryButton)) {
+    selectFormCategoryChip(formCategoryButton.dataset.formCategory);
+    return;
+  }
+
+  const formSubcategoryButton = event.target.closest("[data-form-subcategory]");
+  if (formSubcategoryButton && root.contains(formSubcategoryButton)) {
+    toggleFormSubcategoryChip(formSubcategoryButton.dataset.formSubcategory);
+    return;
+  }
+
   const categoryButton = event.target.closest("[data-category]");
   if (categoryButton && root.contains(categoryButton)) {
     const value = categoryButton.dataset.category || "all";
@@ -257,6 +273,60 @@ function handleClick(event) {
   }
 }
 
+function selectFormCategoryChip(value) {
+  const form = root.querySelector('[data-form="recipe"]');
+  if (!form) return;
+
+  const category = resolveFormCategory(value);
+  form.elements.category.value = category;
+  form.elements.subcategory.value = resolveFormSubcategory(
+    category,
+    form.elements.subcategory.value
+  );
+
+  paintFormCategoryChips(form, category);
+  paintFormSubcategoryChips(form, category, form.elements.subcategory.value);
+}
+
+function toggleFormSubcategoryChip(value) {
+  const form = root.querySelector('[data-form="recipe"]');
+  if (!form) return;
+
+  const category = form.elements.category.value;
+  form.elements.subcategory.value = toggleFormSubcategory(
+    category,
+    form.elements.subcategory.value,
+    value
+  );
+  paintFormSubcategoryChips(form, category, form.elements.subcategory.value);
+}
+
+function paintFormCategoryChips(form, selected) {
+  form.querySelectorAll("[data-form-category]").forEach((button) => {
+    const active = button.dataset.formCategory === selected;
+    button.classList.toggle("is-active", active);
+    button.setAttribute("aria-pressed", active ? "true" : "false");
+  });
+}
+
+function paintFormSubcategoryChips(form, category, selected) {
+  const row = form.querySelector('[data-ref="form-subcategories"]');
+  if (row) row.innerHTML = formSubcategoryChips(category, selected);
+}
+
+function formSubcategoryChips(category, selected) {
+  return subcategoryKeys(category).map((key) => {
+    const active = key === selected;
+    return `
+      <button class="chip${active ? " is-active" : ""}" type="button"
+        data-form-subcategory="${key}"
+        aria-pressed="${active ? "true" : "false"}">
+        ${escapeHtml(subcategoryLabel(key))}
+      </button>
+    `;
+  }).join("");
+}
+
 function handleInput(event) {
   if (event.target.matches('[data-ref="search"]')) {
     state.query = event.target.value;
@@ -279,16 +349,19 @@ function handleSubmit(event) {
 /* ------------------------------- List ----------------------------------- */
 
 function renderList() {
-  const categoryLabel = t("cooking.categoriesTitle");
+  const categoriesLabel = t("cooking.categoriesTitle");
   const categoryAction = state.category;
+  const hasRecipes = store.getRecipes().length > 0;
   const headerActions = state.editing
     ? `<button class="button button--secondary button--small" type="button" data-action="cancel-edit">
         ${escapeHtml(t("common.cancel"))}
       </button>`
-    : `<button class="icon-button" type="button" data-action="edit-menu"
-        aria-label="${escapeHtml(t("common.edit"))}">
-        ${icon("edit")}
-      </button>
+    : `${hasRecipes ? `
+        <button class="icon-button" type="button" data-action="edit-menu"
+          aria-label="${escapeHtml(t("common.edit"))}">
+          ${icon("edit")}
+        </button>
+      ` : ""}
       <button class="button button--small" type="button" data-action="add">
         ${icon("plus")}
         <span>${escapeHtml(t("cooking.addRecipe"))}</span>
@@ -316,7 +389,7 @@ function renderList() {
     </div>
 
     <div class="chips" data-ref="chips" role="group"
-      aria-label="${escapeHtml(categoryLabel)}"></div>
+      aria-label="${escapeHtml(categoriesLabel)}"></div>
 
     <div class="chips" data-ref="subchips" role="group" hidden
       aria-label="${escapeHtml(t("cooking.subcategoriesTitle"))}"></div>
@@ -340,14 +413,23 @@ function renderChips() {
   const chips = root.querySelector('[data-ref="chips"]');
   if (!chips) return;
 
-  const categories = store.getCategories();
-  if (state.category !== "all" && !categories.includes(state.category)) {
+  const allowed = new Set([...CATEGORY_KEYS, CATEGORY_FALLBACK]);
+  if (state.category !== "all" && !allowed.has(state.category)) {
     state.category = "all";
+  }
+
+  const used = new Set(store.getRecipes().map((recipe) => recipe.category));
+  if (state.category === CATEGORY_FALLBACK && !used.has(CATEGORY_FALLBACK)) {
+    state.category = "all";
+    state.subcategory = "all";
   }
 
   const items = [
     { value: "all", label: t("common.all") },
-    ...categories.map((category) => ({ value: category, label: category }))
+    ...CATEGORY_KEYS.map((key) => ({ value: key, label: categoryLabel(key) })),
+    ...(used.has(CATEGORY_FALLBACK)
+      ? [{ value: CATEGORY_FALLBACK, label: categoryLabel(CATEGORY_FALLBACK) }]
+      : [])
   ];
 
   chips.innerHTML = items.map((item) => {
@@ -420,7 +502,10 @@ function emptyState({ iconName, title, text, actionLabel, action }) {
 }
 
 function recipeCard(recipe) {
-  const meta = [recipe.category, recipe.subcategory]
+  const meta = [
+    recipe.category ? categoryLabel(recipe.category) : "",
+    recipe.subcategory ? subcategoryLabel(recipe.subcategory) : ""
+  ]
     .filter(Boolean)
     .map((value) => escapeHtml(value))
     .join(" · ");
@@ -511,45 +596,6 @@ function clearSearch() {
 
 function getSelectedRecipes() {
   return store.getRecipes().filter((recipe) => state.selected.has(recipe.id));
-}
-
-function openEditMenu() {
-  const hasRecipes = store.getRecipes().length > 0;
-  const body = document.createElement("div");
-  body.className = "edit-menu";
-  body.innerHTML = `
-    <button class="button button--secondary button--block" type="button" data-edit-choice="categories">
-      ${icon("edit")}
-      <span>${escapeHtml(t("cooking.editCategories"))}</span>
-    </button>
-    <button class="button button--secondary button--block" type="button" data-edit-choice="subcategories">
-      ${icon("edit")}
-      <span>${escapeHtml(t("cooking.editSubcategories"))}</span>
-    </button>
-    <button class="button button--secondary button--block" type="button" data-edit-choice="recipes"
-      ${hasRecipes ? "" : "disabled"}>
-      ${icon("check")}
-      <span>${escapeHtml(t("cooking.editRecipes"))}</span>
-    </button>
-  `;
-
-  const modal = openModal({
-    title: t("cooking.editMenuTitle"),
-    body,
-    actions: [
-      { label: t("common.cancel"), variant: "secondary" }
-    ]
-  });
-
-  body.addEventListener("click", (event) => {
-    const choice = event.target.closest("[data-edit-choice]")?.dataset.editChoice;
-    if (!choice) return;
-
-    modal.close();
-    if (choice === "categories") openCategoryEditor();
-    else if (choice === "subcategories") openSubcategoryManager();
-    else enterEditMode();
-  });
 }
 
 function enterEditMode() {
@@ -692,16 +738,16 @@ function openBulkCategoryModal(focus = "category") {
   if (!ids.length) return;
 
   const recipes = getSelectedRecipes();
-  const categories = store.getCategories();
   const sharedCategory = recipes.length
     && recipes.every((recipe) => recipe.category === recipes[0].category)
     ? recipes[0].category
     : "";
-  const initialCategory = sharedCategory || categories[0] || "";
-  const sharedSubcategory = sharedCategory
+  const initialCategory = resolveFormCategory(sharedCategory);
+  const sharedSubcategory = recipes.length
     && recipes.every((recipe) => recipe.subcategory === recipes[0].subcategory)
     ? recipes[0].subcategory
     : "";
+  const initialSubcategory = resolveFormSubcategory(initialCategory, sharedSubcategory);
 
   const body = document.createElement("div");
   body.className = "form";
@@ -711,54 +757,20 @@ function openBulkCategoryModal(focus = "category") {
       <select class="select" id="bulk-category" data-ref="bulk-category">
         ${categoryOptions(initialCategory)}
       </select>
-      <div class="field" data-ref="bulk-new-category-field" hidden>
-        <input class="input" type="text" data-ref="bulk-new-category" autocomplete="off"
-          aria-label="${escapeHtml(t("cooking.newCategoryPlaceholder"))}"
-          placeholder="${escapeHtml(t("cooking.newCategoryPlaceholder"))}">
-      </div>
     </div>
     <div class="field">
       <label class="field__label" for="bulk-subcategory">${escapeHtml(t("cooking.subcategoryLabel"))}</label>
       <select class="select" id="bulk-subcategory" data-ref="bulk-subcategory">
-        ${subcategoryOptions(initialCategory, sharedSubcategory)}
+        ${subcategoryOptions(initialCategory, initialSubcategory)}
       </select>
-      <div class="field" data-ref="bulk-new-subcategory-field" hidden>
-        <input class="input" type="text" data-ref="bulk-new-subcategory" autocomplete="off"
-          aria-label="${escapeHtml(t("cooking.subcategoryPlaceholder"))}"
-          placeholder="${escapeHtml(t("cooking.subcategoryPlaceholder"))}">
-      </div>
     </div>
-    <p class="field__hint text-danger" data-ref="bulk-error" role="alert" hidden></p>
   `;
 
   const categorySelect = body.querySelector('[data-ref="bulk-category"]');
   const subcategorySelect = body.querySelector('[data-ref="bulk-subcategory"]');
-  const newCategoryField = body.querySelector('[data-ref="bulk-new-category-field"]');
-  const newCategoryInput = body.querySelector('[data-ref="bulk-new-category"]');
-  const newSubcategoryField = body.querySelector('[data-ref="bulk-new-subcategory-field"]');
-  const newSubcategoryInput = body.querySelector('[data-ref="bulk-new-subcategory"]');
-  const errorElement = body.querySelector('[data-ref="bulk-error"]');
-
-  const showError = (message, field) => {
-    errorElement.textContent = message;
-    errorElement.hidden = false;
-    field?.focus();
-  };
 
   categorySelect.addEventListener("change", () => {
-    const isNew = categorySelect.value === NEW_OPTION;
-    newCategoryField.hidden = !isNew;
     subcategorySelect.innerHTML = subcategoryOptions(categorySelect.value);
-    newSubcategoryField.hidden = true;
-    errorElement.hidden = true;
-    if (isNew) newCategoryInput.focus();
-  });
-
-  subcategorySelect.addEventListener("change", () => {
-    const isNew = subcategorySelect.value === NEW_OPTION;
-    newSubcategoryField.hidden = !isNew;
-    errorElement.hidden = true;
-    if (isNew) newSubcategoryInput.focus();
   });
 
   openModal({
@@ -771,51 +783,11 @@ function openBulkCategoryModal(focus = "category") {
       {
         label: t("common.save"),
         onClick: () => {
-          let finalCategory = String(categorySelect.value || "").trim();
-          if (finalCategory === NEW_OPTION) {
-            finalCategory = String(newCategoryInput.value || "").trim();
-          }
-          if (!finalCategory) {
-            showError(t("cooking.categoryRequired"), newCategoryInput);
-            return false;
-          }
-
-          const existingCategory = store.getCategories().find((item) => (
-            item.toLowerCase() === finalCategory.toLowerCase()
-          ));
-          if (existingCategory) {
-            finalCategory = existingCategory;
-          } else {
-            const result = store.addCategory(finalCategory);
-            if (!result.ok) {
-              showError(t("cooking.categoryRequired"), newCategoryInput);
-              return false;
-            }
-            finalCategory = result.value;
-          }
-
-          let finalSubcategory = String(subcategorySelect.value || "").trim();
-          if (finalSubcategory === NEW_OPTION) {
-            finalSubcategory = String(newSubcategoryInput.value || "").trim();
-            if (!finalSubcategory) {
-              showError(t("cooking.subcategoryEmpty"), newSubcategoryInput);
-              return false;
-            }
-
-            const existingSubcategory = store.getSubcategories(finalCategory).find((item) => (
-              item.toLowerCase() === finalSubcategory.toLowerCase()
-            ));
-            if (existingSubcategory) {
-              finalSubcategory = existingSubcategory;
-            } else {
-              const result = store.addSubcategory(finalCategory, finalSubcategory);
-              if (!result.ok) {
-                showError(t("common.error"), newSubcategoryInput);
-                return false;
-              }
-              finalSubcategory = result.value;
-            }
-          }
+          const finalCategory = resolveFormCategory(categorySelect.value);
+          const finalSubcategory = resolveFormSubcategory(
+            finalCategory,
+            subcategorySelect.value
+          );
 
           const updated = store.updateRecipes(ids, {
             category: finalCategory,
@@ -842,259 +814,25 @@ function openBulkCategoryModal(focus = "category") {
   });
 }
 
-function openSubcategoryManager() {
-  const categories = store.getCategories();
-  const initialCategory = state.category !== "all" && categories.includes(state.category)
-    ? state.category
-    : categories[0] || "";
-
-  const body = document.createElement("div");
-  body.className = "category-editor";
-  body.innerHTML = `
-    <p class="field__hint">${escapeHtml(t("cooking.subcategoriesHint"))}</p>
-    <div class="field">
-      <label class="field__label" for="subcategory-category">
-        ${escapeHtml(t("cooking.categoryLabel"))}
-      </label>
-      <select class="select" id="subcategory-category" data-ref="subcategory-category">
-        ${categories.map((category) => `
-          <option value="${escapeHtml(category)}" ${category === initialCategory ? "selected" : ""}>
-            ${escapeHtml(category)}
-          </option>
-        `).join("")}
-      </select>
-    </div>
-    <div class="category-editor__list" data-ref="subcategory-list"></div>
-    <form class="category-editor__add" data-ref="subcategory-form">
-      <label class="visually-hidden" for="new-subcategory-manager">
-        ${escapeHtml(t("cooking.subcategoryPlaceholder"))}
-      </label>
-      <input class="input" type="text" id="new-subcategory-manager" name="subcategory"
-        placeholder="${escapeHtml(t("cooking.subcategoryPlaceholder"))}"
-        autocomplete="off">
-      <button class="button" type="submit">
-        ${icon("plus")}
-        <span>${escapeHtml(t("common.add"))}</span>
-      </button>
-    </form>
-    <p class="field__hint text-danger" data-ref="subcategory-error" role="alert" hidden></p>
-  `;
-
-  const categorySelect = body.querySelector('[data-ref="subcategory-category"]');
-  const list = body.querySelector('[data-ref="subcategory-list"]');
-  const form = body.querySelector('[data-ref="subcategory-form"]');
-  const input = body.querySelector("#new-subcategory-manager");
-  const errorElement = body.querySelector('[data-ref="subcategory-error"]');
-
-  const showError = (message) => {
-    errorElement.textContent = message;
-    errorElement.hidden = false;
-    input.focus();
-  };
-
-  const clearError = () => {
-    errorElement.hidden = true;
-    errorElement.textContent = "";
-  };
-
-  const paintSubcategories = () => {
-    const category = categorySelect.value;
-    const names = store.getSubcategories(category);
-
-    if (!names.length) {
-      list.innerHTML = `<p class="field__hint">${escapeHtml(t("cooking.noSubcategories"))}</p>`;
-      return;
-    }
-
-    list.innerHTML = names.map((name) => `
-      <div class="category-editor__row" data-subcategory-row="${escapeHtml(name)}">
-        <span class="category-editor__name">${escapeHtml(name)}</span>
-        <span class="category-editor__actions">
-          <button class="icon-button icon-button--small" type="button"
-            data-sub-action="rename" aria-label="${escapeHtml(t("cooking.renameSubcategory"))}">
-            ${icon("edit")}
-          </button>
-          <button class="icon-button icon-button--small icon-button--danger" type="button"
-            data-sub-action="delete" aria-label="${escapeHtml(t("cooking.deleteSubcategory"))}">
-            ${icon("trash")}
-          </button>
-        </span>
-      </div>
-    `).join("");
-  };
-
-  const rename = (name) => {
-    const category = categorySelect.value;
-    const wrapper = document.createElement("div");
-    wrapper.className = "field";
-    wrapper.innerHTML = `
-      <label class="field__label" for="rename-subcategory">
-        ${escapeHtml(t("cooking.subcategoryNameLabel"))}
-      </label>
-      <input class="input" type="text" id="rename-subcategory"
-        value="${escapeHtml(name)}" autocomplete="off">
-      <p class="field__hint text-danger" data-ref="rename-subcategory-error" role="alert" hidden></p>
-    `;
-
-    const renameInput = wrapper.querySelector("#rename-subcategory");
-    const renameError = wrapper.querySelector('[data-ref="rename-subcategory-error"]');
-
-    openModal({
-      title: t("cooking.renameSubcategory"),
-      body: wrapper,
-      actions: [
-        { label: t("common.cancel"), variant: "secondary" },
-        {
-          label: t("common.save"),
-          onClick: () => {
-            const result = store.renameSubcategory(category, name, renameInput.value);
-
-            if (!result.ok) {
-              const message = result.reason === "empty"
-                ? t("cooking.subcategoryEmpty")
-                : result.reason === "duplicate"
-                  ? t("cooking.subcategoryDuplicate")
-                  : t("common.error");
-              renameError.textContent = message;
-              renameError.hidden = false;
-              renameInput.focus();
-              return false;
-            }
-
-            paintSubcategories();
-            refreshListFilters();
-            toast(t("cooking.subcategoryRenamed"), "success");
-            return true;
-          }
-        }
-      ]
-    });
-
-    window.requestAnimationFrame(() => {
-      renameInput.focus();
-      renameInput.select();
-    });
-  };
-
-  const remove = async (name) => {
-    const category = categorySelect.value;
-    const confirmed = await confirmDialog({
-      title: t("cooking.deleteSubcategoryTitle"),
-      message: t("cooking.deleteSubcategoryText", { name }),
-      confirmLabel: t("common.delete"),
-      cancelLabel: t("common.cancel"),
-      danger: true
-    });
-
-    if (!confirmed) return;
-
-    const result = store.deleteSubcategory(category, name);
-    if (!result.ok) {
-      showError(t("common.error"));
-      return;
-    }
-
-    clearError();
-    paintSubcategories();
-    refreshListFilters();
-    toast(t("cooking.subcategoryDeleted"), "success");
-    input.focus();
-  };
-
-  categorySelect.addEventListener("change", () => {
-    clearError();
-    paintSubcategories();
-  });
-
-  body.addEventListener("click", (event) => {
-    const action = event.target.closest("[data-sub-action]")?.dataset.subAction;
-    if (!action) return;
-
-    const row = event.target.closest("[data-subcategory-row]");
-    const name = row?.dataset.subcategoryRow;
-    if (!name) return;
-
-    if (action === "rename") rename(name);
-    else if (action === "delete") remove(name);
-  });
-
-  form.addEventListener("submit", (event) => {
-    event.preventDefault();
-    const category = categorySelect.value;
-    const result = store.addSubcategory(category, input.value);
-
-    if (!result.ok) {
-      const message = result.reason === "empty"
-        ? t("cooking.subcategoryEmpty")
-        : result.reason === "duplicate"
-          ? t("cooking.subcategoryDuplicate")
-          : t("common.error");
-      showError(message);
-      return;
-    }
-
-    clearError();
-    input.value = "";
-    paintSubcategories();
-    refreshListFilters();
-    toast(t("cooking.subcategoryAdded"), "success");
-    input.focus();
-  });
-
-  paintSubcategories();
-
-  openModal({
-    title: t("cooking.subcategoriesTitle"),
-    body,
-    actions: [
-      { label: t("common.done"), variant: "secondary" }
-    ],
-    onClose: refreshListFilters
-  });
-
-  window.requestAnimationFrame(() => input.focus());
-}
-
-function refreshListFilters() {
-  if (!root || state.mode !== "list") return;
-
-  const categories = store.getCategories();
-  if (state.category !== "all" && !categories.includes(state.category)) {
-    state.category = "all";
-    state.subcategory = "all";
-  }
-
-  const names = state.category === "all" ? [] : store.getSubcategories(state.category);
-  if (state.subcategory !== "all" && !names.includes(state.subcategory)) {
-    state.subcategory = "all";
-  }
-
-  state.selected.clear();
-  renderChips();
-  renderSubChips();
-  renderResults();
-  renderSelectionBar();
-}
-
 function renderSubChips() {
   const row = root.querySelector('[data-ref="subchips"]');
   if (!row) return;
 
-  if (state.category === "all") {
+  if (state.category === "all" || state.category === CATEGORY_FALLBACK) {
     row.hidden = true;
     row.innerHTML = "";
     state.subcategory = "all";
     return;
   }
 
-  const names = store.getSubcategories(state.category);
-  if (state.subcategory !== "all" && !names.includes(state.subcategory)) {
+  const keys = subcategoryKeys(state.category);
+  if (state.subcategory !== "all" && !keys.includes(state.subcategory)) {
     state.subcategory = "all";
   }
 
   const items = [
     { value: "all", label: t("common.all") },
-    ...names.map((name) => ({ value: name, label: name }))
+    ...keys.map((key) => ({ value: key, label: subcategoryLabel(key) }))
   ];
 
   row.hidden = false;
@@ -1107,63 +845,7 @@ function renderSubChips() {
         ${escapeHtml(item.label)}
       </button>
     `;
-  }).join("") + `
-    <button class="chip" type="button" data-action="add-subcategory">
-      ${icon("plus")}
-      <span>${escapeHtml(t("cooking.addSubcategory"))}</span>
-    </button>
-  `;
-}
-
-function openSubcategoryEditor() {
-  if (state.category === "all") return;
-  const parent = state.category;
-
-  const body = document.createElement("div");
-  body.className = "field";
-  body.innerHTML = `
-    <label class="field__label" for="new-subcategory">
-      ${escapeHtml(t("cooking.subcategoryPlaceholder"))}
-    </label>
-    <input class="input" type="text" id="new-subcategory" autocomplete="off"
-      placeholder="${escapeHtml(t("cooking.subcategoryPlaceholder"))}">
-    <p class="field__hint text-danger" data-ref="subcategory-error" role="alert" hidden></p>
-  `;
-
-  const input = body.querySelector("#new-subcategory");
-  const errorElement = body.querySelector('[data-ref="subcategory-error"]');
-
-  openModal({
-    title: t("cooking.addSubcategory"),
-    body,
-    actions: [
-      { label: t("common.cancel"), variant: "secondary" },
-      {
-        label: t("common.add"),
-        onClick: () => {
-          const result = store.addSubcategory(parent, input.value);
-          if (!result.ok) {
-            errorElement.textContent = result.reason === "empty"
-              ? t("cooking.subcategoryEmpty")
-              : result.reason === "duplicate"
-                ? t("cooking.subcategoryDuplicate")
-                : t("common.error");
-            errorElement.hidden = false;
-            input.focus();
-            return false;
-          }
-
-          state.subcategory = result.value;
-          renderSubChips();
-          renderResults();
-          toast(t("cooking.subcategoryAdded"), "success");
-          return true;
-        }
-      }
-    ]
-  });
-
-  window.requestAnimationFrame(() => input.focus());
+  }).join("");
 }
 
 /* ------------------------------- Detail --------------------------------- */
@@ -1202,7 +884,10 @@ function renderDetail(recipe) {
         </div>
         ${recipe.category ? `
           <div class="recipe-detail__meta">
-            <span class="badge">${escapeHtml(recipe.category)}</span>
+            <span class="badge">${escapeHtml(categoryLabel(recipe.category))}</span>
+            ${recipe.subcategory ? `
+              <span class="badge">${escapeHtml(subcategoryLabel(recipe.subcategory))}</span>
+            ` : ""}
           </div>
         ` : ""}
       </header>
@@ -1326,54 +1011,27 @@ async function deleteRecipe(id) {
 
 /* -------------------------------- Form ---------------------------------- */
 
-const NEW_OPTION = "__new__";
-
 function categoryOptions(selected) {
-  const options = store.getCategories().map((category) => `
-    <option value="${escapeHtml(category)}" ${category === selected ? "selected" : ""}>${escapeHtml(category)}</option>
+  return CATEGORY_KEYS.map((key) => `
+    <option value="${key}" ${key === selected ? "selected" : ""}>${escapeHtml(categoryLabel(key))}</option>
   `).join("");
-
-  return `${options}
-    <option value="${NEW_OPTION}">${escapeHtml(t("cooking.newCategoryPlaceholder"))}</option>`;
 }
 
 function subcategoryOptions(category, selected = "") {
-  const names = category && category !== NEW_OPTION ? [...store.getSubcategories(category)] : [];
-  if (selected && !names.includes(selected)) names.unshift(selected);
-  const options = names.map((name) => `
-    <option value="${escapeHtml(name)}" ${name === selected ? "selected" : ""}>${escapeHtml(name)}</option>
-  `).join("");
-
+  const keys = subcategoryKeys(category);
+  const chosen = keys.includes(selected) ? selected : "";
   return `
-    <option value="">${escapeHtml(t("cooking.noSubcategory"))}</option>${options}
-    <option value="${NEW_OPTION}">${escapeHtml(t("cooking.subcategoryPlaceholder"))}</option>
+    <option value="">${escapeHtml(t("cooking.noSubcategory"))}</option>
+    ${keys.map((key) => `
+      <option value="${key}" ${key === chosen ? "selected" : ""}>${escapeHtml(subcategoryLabel(key))}</option>
+    `).join("")}
   `;
-}
-
-function handleChange(event) {
-  const form = event.target.closest('[data-form="recipe"]');
-  if (!form) return;
-
-  if (event.target.name === "category") {
-    const isNew = event.target.value === NEW_OPTION;
-    form.querySelector('[data-ref="new-category-field"]').hidden = !isNew;
-    form.querySelector('select[name="subcategory"]').innerHTML = subcategoryOptions(event.target.value);
-    form.querySelector('[data-ref="new-subcategory-field"]').hidden = true;
-    if (isNew) form.elements.newCategory.focus();
-    return;
-  }
-
-  if (event.target.name === "subcategory") {
-    const isNew = event.target.value === NEW_OPTION;
-    form.querySelector('[data-ref="new-subcategory-field"]').hidden = !isNew;
-    if (isNew) form.elements.newSubcategory.focus();
-  }
 }
 
 function renderForm(recipe) {
   const isEditing = Boolean(recipe);
-  const categoryValue = recipe?.category || store.getCategories()[0] || "";
-  const subcategoryValue = recipe?.subcategory || "";
+  const categoryValue = resolveFormCategory(recipe?.category);
+  const subcategoryValue = resolveFormSubcategory(categoryValue, recipe?.subcategory);
 
   root.innerHTML = `
     <div class="back-row">
@@ -1399,27 +1057,29 @@ function renderForm(recipe) {
       </div>
 
       <div class="field">
-        <label class="field__label" for="recipe-category">${escapeHtml(t("cooking.categoryLabel"))}</label>
-        <select class="select" name="category" id="recipe-category">
-          ${categoryOptions(categoryValue)}
-        </select>
-        <div class="field" data-ref="new-category-field" hidden>
-          <input class="input" type="text" name="newCategory" autocomplete="off"
-            aria-label="${escapeHtml(t("cooking.newCategoryPlaceholder"))}"
-            placeholder="${escapeHtml(t("cooking.newCategoryPlaceholder"))}">
+        <span class="field__label">${escapeHtml(t("cooking.categoryLabel"))}</span>
+        <div class="chips" role="group" aria-label="${escapeHtml(t("cooking.categoryLabel"))}">
+          ${CATEGORY_KEYS.map((key) => {
+            const active = key === categoryValue;
+            return `
+              <button class="chip${active ? " is-active" : ""}" type="button"
+                data-form-category="${key}"
+                aria-pressed="${active ? "true" : "false"}">
+                ${escapeHtml(categoryLabel(key))}
+              </button>
+            `;
+          }).join("")}
         </div>
+        <input type="hidden" name="category" value="${categoryValue}">
       </div>
 
       <div class="field">
-        <label class="field__label" for="recipe-subcategory">${escapeHtml(t("cooking.subcategoryLabel"))}</label>
-        <select class="select" name="subcategory" id="recipe-subcategory">
-          ${subcategoryOptions(categoryValue, subcategoryValue)}
-        </select>
-        <div class="field" data-ref="new-subcategory-field" hidden>
-          <input class="input" type="text" name="newSubcategory" autocomplete="off"
-            aria-label="${escapeHtml(t("cooking.subcategoryPlaceholder"))}"
-            placeholder="${escapeHtml(t("cooking.subcategoryPlaceholder"))}">
+        <span class="field__label">${escapeHtml(t("cooking.subcategoryLabel"))}</span>
+        <div class="chips" data-ref="form-subcategories"
+          role="group" aria-label="${escapeHtml(t("cooking.subcategoryLabel"))}">
+          ${formSubcategoryChips(categoryValue, subcategoryValue)}
         </div>
+        <input type="hidden" name="subcategory" value="${subcategoryValue}">
       </div>
 
       <div class="field">
@@ -1505,53 +1165,11 @@ function saveRecipeForm(form) {
     return;
   }
 
-  // Category: an existing one, or a new name typed under "New category".
-  let finalCategory = String(elements.category.value || "").trim();
-  if (finalCategory === NEW_OPTION) {
-    finalCategory = String(elements.newCategory.value || "").trim();
-  }
-  if (!finalCategory) {
-    showError(t("cooking.categoryRequired"), elements.newCategory);
-    return;
-  }
-
-  const existingCategory = store.getCategories().find((item) => (
-    item.toLowerCase() === finalCategory.toLowerCase()
-  ));
-  if (existingCategory) {
-    finalCategory = existingCategory;
-  } else {
-  const result = store.addCategory(finalCategory);
-    if (!result.ok) {
-      showError(t("cooking.categoryRequired"), elements.newCategory);
-      return;
-    }
-    finalCategory = result.value;
-  }
-
-  // Subcategory is optional: an empty value means none.
-  let finalSubcategory = String(elements.subcategory.value || "").trim();
-  if (finalSubcategory === NEW_OPTION) {
-    const newName = String(elements.newSubcategory.value || "").trim();
-    if (!newName) {
-      showError(t("cooking.subcategoryEmpty"), elements.newSubcategory);
-      return;
-    }
-
-    const existingSubcategory = store.getSubcategories(finalCategory).find((item) => (
-      item.toLowerCase() === newName.toLowerCase()
-    ));
-    if (existingSubcategory) {
-      finalSubcategory = existingSubcategory;
-    } else {
-    const subResult = store.addSubcategory(finalCategory, newName);
-      if (!subResult.ok) {
-        showError(t("common.error"), elements.newSubcategory);
-        return;
-      }
-      finalSubcategory = subResult.value;
-    }
-  }
+  const finalCategory = resolveFormCategory(elements.category.value);
+  const finalSubcategory = resolveFormSubcategory(
+    finalCategory,
+    elements.subcategory.value
+  );
 
   if (errorElement) {
     errorElement.hidden = true;
@@ -1585,238 +1203,6 @@ function saveRecipeForm(form) {
 }
 
 /* --------------------------- Category editor ---------------------------- */
-
-function openCategoryEditor() {
-  const body = document.createElement("div");
-  body.className = "category-editor";
-  body.innerHTML = `
-    <p class="field__hint">${escapeHtml(t("cooking.categoriesHint"))}</p>
-    <div class="category-editor__list" data-ref="category-list"></div>
-    <form class="category-editor__add" data-ref="category-form">
-      <label class="visually-hidden" for="new-category">
-        ${escapeHtml(t("cooking.newCategoryPlaceholder"))}
-      </label>
-      <input class="input" type="text" id="new-category" name="category"
-        placeholder="${escapeHtml(t("cooking.newCategoryPlaceholder"))}"
-        autocomplete="off">
-      <button class="button" type="submit">
-        ${icon("plus")}
-        <span>${escapeHtml(t("common.add"))}</span>
-      </button>
-    </form>
-    <button class="button button--secondary button--small category-editor__restore" type="button"
-      data-ref="restore-defaults">
-      ${escapeHtml(t("cooking.restoreDefaults"))}
-    </button>
-    <p class="field__hint text-danger" data-ref="category-error" role="alert" hidden></p>
-    <p class="field__hint" data-ref="category-info" aria-live="polite" hidden></p>
-  `;
-
-  const list = body.querySelector('[data-ref="category-list"]');
-  const form = body.querySelector('[data-ref="category-form"]');
-  const input = body.querySelector("#new-category");
-  const errorElement = body.querySelector('[data-ref="category-error"]');
-
-  const showError = (message) => {
-    errorElement.textContent = message;
-    errorElement.hidden = false;
-    input.focus();
-  };
-
-  const clearError = () => {
-    errorElement.hidden = true;
-    errorElement.textContent = "";
-  };
-
-  const paintCategories = () => {
-    const categories = store.getCategories();
-    list.innerHTML = categories.map((category) => `
-      <div class="category-editor__row" data-category-row="${escapeHtml(category)}">
-        <span class="category-editor__name">${escapeHtml(category)}</span>
-        <span class="category-editor__actions">
-          <button class="icon-button icon-button--small" type="button"
-            data-cat-action="rename" aria-label="${escapeHtml(t("cooking.renameCategory"))}">
-            ${icon("edit")}
-          </button>
-          <button class="icon-button icon-button--small icon-button--danger" type="button"
-            data-cat-action="delete" aria-label="${escapeHtml(t("cooking.deleteCategory"))}">
-            ${icon("trash")}
-          </button>
-        </span>
-      </div>
-    `).join("");
-  };
-
-  const refreshListAfterCategories = () => {
-    refreshListFilters();
-  };
-
-  const editCategory = (name) => {
-    const wrapper = document.createElement("div");
-    wrapper.className = "field";
-    wrapper.innerHTML = `
-      <label class="field__label" for="rename-category">
-        ${escapeHtml(t("cooking.categoryNameLabel"))}
-      </label>
-      <input class="input" type="text" id="rename-category"
-        value="${escapeHtml(name)}" autocomplete="off">
-      <p class="field__hint text-danger" data-ref="rename-error" role="alert" hidden></p>
-    `;
-
-    const renameInput = wrapper.querySelector("#rename-category");
-    const renameError = wrapper.querySelector('[data-ref="rename-error"]');
-
-    openModal({
-      title: t("cooking.renameCategory"),
-      body: wrapper,
-      actions: [
-        {
-          label: t("common.cancel"),
-          variant: "secondary"
-        },
-        {
-          label: t("common.save"),
-          onClick: () => {
-            const value = renameInput.value.trim();
-            const result = store.renameCategory(name, value);
-
-            if (!result.ok) {
-              const message = result.reason === "empty"
-                ? t("cooking.categoryEmpty")
-                : result.reason === "duplicate"
-                  ? t("cooking.categoryDuplicate")
-                  : t("common.error");
-              renameError.textContent = message;
-              renameError.hidden = false;
-              renameInput.focus();
-              return false;
-            }
-
-            paintCategories();
-            refreshListAfterCategories();
-            toast(t("cooking.categoryRenamed"), "success");
-            return true;
-          }
-        }
-      ]
-    });
-
-    window.requestAnimationFrame(() => {
-      renameInput.focus();
-      renameInput.select();
-    });
-  };
-
-  const removeCategory = async (name) => {
-    const count = store.getRecipes().filter((recipe) => recipe.category === name).length;
-    if (count > 0) {
-      showError(t("cooking.categoryInUse", { count }));
-      return;
-    }
-
-    if (store.getCategories().length <= 1) {
-      showError(t("cooking.categoryLast"));
-      return;
-    }
-
-    clearError();
-    const confirmed = await confirmDialog({
-      title: t("cooking.deleteCategoryTitle"),
-      message: t("cooking.deleteCategoryText", { name }),
-      confirmLabel: t("common.delete"),
-      cancelLabel: t("common.cancel"),
-      danger: true
-    });
-
-    if (!confirmed) return;
-
-    const result = store.deleteCategory(name);
-    if (!result.ok) {
-      if (result.reason === "in_use") {
-        showError(t("cooking.categoryInUse", { count: result.count || 0 }));
-      } else if (result.reason === "last") {
-        showError(t("cooking.categoryLast"));
-      } else {
-        showError(t("common.error"));
-      }
-      return;
-    }
-
-    paintCategories();
-    refreshListAfterCategories();
-    toast(t("cooking.categoryDeleted"), "success");
-    input.focus();
-  };
-
-  const restoreButton = body.querySelector('[data-ref="restore-defaults"]');
-  const infoElement = body.querySelector('[data-ref="category-info"]');
-
-  restoreButton.addEventListener("click", () => {
-    const result = store.restoreDefaultCategories();
-    if (!result.ok) {
-      showError(t("common.error"));
-      return;
-    }
-
-    clearError();
-    paintCategories();
-    refreshListAfterCategories();
-    infoElement.textContent = result.added
-      ? t("cooking.defaultsRestored")
-      : t("cooking.defaultsPresent");
-    infoElement.hidden = false;
-  });
-
-  body.addEventListener("click", (event) => {
-    const action = event.target.closest("[data-cat-action]")?.dataset.catAction;
-    if (!action) return;
-
-    const row = event.target.closest("[data-category-row]");
-    const name = row?.dataset.categoryRow;
-    if (!name) return;
-
-    if (action === "rename") editCategory(name);
-    else if (action === "delete") removeCategory(name);
-  });
-
-  form.addEventListener("submit", (event) => {
-    event.preventDefault();
-    const result = store.addCategory(input.value);
-
-    if (!result.ok) {
-      const message = result.reason === "empty"
-        ? t("cooking.categoryEmpty")
-        : result.reason === "duplicate"
-          ? t("cooking.categoryDuplicate")
-          : t("common.error");
-      showError(message);
-      return;
-    }
-
-    clearError();
-    input.value = "";
-    paintCategories();
-    refreshListAfterCategories();
-    toast(t("cooking.categoryAdded"), "success");
-    input.focus();
-  });
-
-  paintCategories();
-
-  openModal({
-    title: t("cooking.categoriesTitle"),
-    body,
-    actions: [
-      {
-        label: t("common.done"),
-        variant: "secondary"
-      }
-    ],
-    onClose: refreshListAfterCategories
-  });
-
-  window.requestAnimationFrame(() => input.focus());
-}
 
 /* --------------------------- Cooking overlay ---------------------------- */
 

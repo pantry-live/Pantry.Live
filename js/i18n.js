@@ -18,12 +18,6 @@ const LANGUAGE_LABELS = {
   de: { nl: "Niederländisch", en: "Englisch", de: "Deutsch" }
 };
 
-const DEFAULT_CATEGORIES = {
-  nl: ["Ontbijt", "Lunch", "Diner", "Snack"],
-  en: ["Breakfast", "Lunch", "Dinner", "Snack"],
-  de: ["Frühstück", "Mittagessen", "Abendessen", "Snack"]
-};
-
 const VOICE_COMMANDS = {
   nl: ["volgende", "verder", "ga door", "klaar"],
   en: ["next", "continue", "forward", "done"],
@@ -62,6 +56,22 @@ const STRINGS = {
       savedLocally: "Lokaal bewaard. We proberen het later opnieuw.",
       sessionExpired: "Je sessie is verlopen.",
       reauthenticate: "Opnieuw inloggen"
+    },
+    categories: {
+      breakfast: "Ontbijt",
+      lunch: "Lunch",
+      dinner: "Diner",
+      snack: "Snack",
+      dessert: "Dessert",
+      notSorted: "Niet gesorteerd"
+    },
+    subcategories: {
+      meat: "Vlees",
+      fish: "Vis",
+      vegetarian: "Vegetarisch",
+      vegan: "Vegan",
+      sweet: "Zoet",
+      savory: "Hartig"
     },
     nav: {
       cooking: "Koken",
@@ -480,6 +490,22 @@ const STRINGS = {
       sessionExpired: "Your session has expired.",
       reauthenticate: "Sign in again"
     },
+    categories: {
+      breakfast: "Breakfast",
+      lunch: "Lunch",
+      dinner: "Dinner",
+      snack: "Snack",
+      dessert: "Dessert",
+      notSorted: "Not sorted"
+    },
+    subcategories: {
+      meat: "Meat",
+      fish: "Fish",
+      vegetarian: "Vegetarian",
+      vegan: "Vegan",
+      sweet: "Sweet",
+      savory: "Savory"
+    },
     nav: {
       cooking: "Cooking",
       shopping: "Shopping",
@@ -896,6 +922,22 @@ const STRINGS = {
       savedLocally: "Lokal gespeichert. Wir versuchen es später erneut.",
       sessionExpired: "Deine Sitzung ist abgelaufen.",
       reauthenticate: "Erneut anmelden"
+    },
+    categories: {
+      breakfast: "Frühstück",
+      lunch: "Mittagessen",
+      dinner: "Abendessen",
+      snack: "Snack",
+      dessert: "Dessert",
+      notSorted: "Unsortiert"
+    },
+    subcategories: {
+      meat: "Fleisch",
+      fish: "Fisch",
+      vegetarian: "Vegetarisch",
+      vegan: "Vegan",
+      sweet: "Süß",
+      savory: "Herzhaft"
     },
     nav: {
       cooking: "Kochen",
@@ -1323,6 +1365,115 @@ const MANUAL_SECTIONS = [
 ];
 
 /* -------------------------------------------------------------------------
+ * Categories and subcategories
+ * ---------------------------------------------------------------------- */
+
+export const CATEGORY_KEYS = ["breakfast", "lunch", "dinner", "snack", "dessert"];
+export const CATEGORY_FALLBACK = "not sorted";
+
+const SUBCATEGORY_KEYS = {
+  breakfast: ["meat", "fish", "vegetarian", "vegan"],
+  lunch: ["meat", "fish", "vegetarian", "vegan"],
+  dinner: ["meat", "fish", "vegetarian", "vegan"],
+  snack: ["sweet", "savory"],
+  dessert: ["sweet", "savory"]
+};
+
+function buildCategoryAliases() {
+  const aliases = new Map();
+  for (const dictionary of Object.values(STRINGS)) {
+    for (const [key, label] of Object.entries(dictionary.categories || {})) {
+      const category = key === "notSorted" ? CATEGORY_FALLBACK : key;
+      aliases.set(key.toLowerCase(), category);
+      aliases.set(String(label).toLowerCase(), category);
+    }
+  }
+  aliases.set("toetje", "dessert");
+  aliases.set(CATEGORY_FALLBACK, CATEGORY_FALLBACK);
+  return aliases;
+}
+
+function buildSubcategoryAliases() {
+  const aliases = new Map();
+  for (const dictionary of Object.values(STRINGS)) {
+    for (const [key, label] of Object.entries(dictionary.subcategories || {})) {
+      aliases.set(key.toLowerCase(), key);
+      aliases.set(String(label).toLowerCase(), key);
+    }
+  }
+  return aliases;
+}
+
+const CATEGORY_ALIASES = buildCategoryAliases();
+const SUBCATEGORY_ALIASES = buildSubcategoryAliases();
+
+/** Map any historical category label to a fixed category key. */
+export function migrateCategory(value) {
+  const raw = String(value || "").trim().toLowerCase();
+  if (!raw) return CATEGORY_FALLBACK;
+  return CATEGORY_ALIASES.get(raw) || CATEGORY_FALLBACK;
+}
+
+/** Map a subcategory label to its key, but only when valid for the category. */
+export function migrateSubcategory(category, value) {
+  const parent = migrateCategory(category);
+  const allowed = SUBCATEGORY_KEYS[parent] || [];
+  const raw = String(value || "").trim().toLowerCase();
+  if (!raw) return "";
+
+  const key = SUBCATEGORY_ALIASES.get(raw) || raw;
+  return allowed.includes(key) ? key : "";
+}
+
+export function categoryForMeal(mealType) {
+  const key = String(mealType || "").trim().toLowerCase();
+  return CATEGORY_KEYS.includes(key) ? key : CATEGORY_FALLBACK;
+}
+
+export function subcategoryKeys(category) {
+  const key = migrateCategory(category);
+  return [...(SUBCATEGORY_KEYS[key] || [])];
+}
+
+export function categoryLabel(value, language = current) {
+  const category = migrateCategory(value);
+  const key = category === CATEGORY_FALLBACK ? "notSorted" : category;
+  const lang = normalizeLanguage(language);
+  return STRINGS[lang]?.categories?.[key]
+    || STRINGS.en.categories[key]
+    || category;
+}
+
+export function subcategoryLabel(value, language = current) {
+  const key = String(value || "").trim().toLowerCase();
+  if (!SUBCATEGORY_ALIASES.has(key)) return "";
+  const normalized = SUBCATEGORY_ALIASES.get(key);
+  const lang = normalizeLanguage(language);
+  return STRINGS[lang]?.subcategories?.[normalized]
+    || STRINGS.en.subcategories[normalized]
+    || "";
+}
+
+/** The add/edit form always opens with one of the five selectable categories. */
+export function resolveFormCategory(value) {
+  const key = migrateCategory(value);
+  return CATEGORY_KEYS.includes(key) ? key : CATEGORY_KEYS[0];
+}
+
+/** Keep a form subcategory only when it belongs to the selected category. */
+export function resolveFormSubcategory(category, value) {
+  return migrateSubcategory(category, value);
+}
+
+/** Tapping the active subcategory chip clears it. */
+export function toggleFormSubcategory(category, currentValue, tappedValue) {
+  const current = resolveFormSubcategory(category, currentValue);
+  const tapped = resolveFormSubcategory(category, tappedValue);
+  if (!tapped) return current;
+  return current === tapped ? "" : tapped;
+}
+
+/* -------------------------------------------------------------------------
  * Language helpers
  * ---------------------------------------------------------------------- */
 
@@ -1387,18 +1538,6 @@ export function t(key, variables = {}) {
 export function servingsLabel(count) {
   const amount = Math.max(1, Number(count) || 1);
   return amount === 1 ? t("cooking.servingsOne") : t("cooking.servingsOther", { count: amount });
-}
-
-export function defaultCategories(language = current) {
-  return [...(DEFAULT_CATEGORIES[normalizeLanguage(language)] || DEFAULT_CATEGORIES.en)];
-}
-
-export function isDefaultCategorySet(categories) {
-  if (!Array.isArray(categories)) return false;
-  return Object.values(DEFAULT_CATEGORIES).some((defaults) => (
-    defaults.length === categories.length
-    && defaults.every((value, index) => value === categories[index])
-  ));
 }
 
 export function getTutorial() {

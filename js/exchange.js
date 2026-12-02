@@ -20,14 +20,15 @@
  */
 
 import { createZip } from "./zip.js";
+import { categoryLabel, subcategoryLabel } from "./i18n.js";
 
 const INVALID_FILENAME_CHARS = /[\\/:*?"<>|\u0000-\u001f]/g;
 
 export function formatRecipeText(recipe) {
   return [
     `Title: ${recipe.title}`,
-    `Category: ${recipe.category || ""}`,
-    `Subcategory: ${recipe.subcategory || ""}`,
+    `Category: ${recipe.category ? categoryLabel(recipe.category) : ""}`,
+    `Subcategory: ${recipe.subcategory ? subcategoryLabel(recipe.subcategory) : ""}`,
     `Servings: ${recipe.baseServings || 2}`,
     "Tags:",
     "",

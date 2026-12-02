@@ -6,7 +6,7 @@
  * parses the reply that is pasted back.
  */
 
-import { getLanguageMeta, t } from "../i18n.js";
+import { categoryForMeal, getLanguageMeta, t } from "../i18n.js";
 import { escapeHtml, icon, openModal, toast } from "../ui.js";
 import { openManual } from "../manual.js";
 import { parseRecipeText } from "../importer.js";
@@ -651,10 +651,6 @@ function renderPreview(recipe) {
       <h2 class="prompt-preview__title">${escapeHtml(t("brainstorm.previewTitle"))}</h2>
       <div>
         <h3 class="brainstorm-result__title">${escapeHtml(recipe.title)}</h3>
-        <p class="brainstorm-result__meta">
-          ${escapeHtml(recipe.category || t("brainstorm.previewNoCategory"))} ·
-          ${escapeHtml(recipe.subcategory || t("brainstorm.previewNoSubcategory"))}
-        </p>
       </div>
 
       <div class="brainstorm-result__section">
@@ -1037,10 +1033,6 @@ function renderResult(root, answers, recipe) {
       <div class="brainstorm-card__body">
         <div>
           <h2 class="brainstorm-result__title">${escapeHtml(recipe.title)}</h2>
-          <p class="brainstorm-result__meta">
-            ${escapeHtml(recipe.category || t("brainstorm.previewNoCategory"))} ·
-            ${escapeHtml(recipe.subcategory || t("brainstorm.previewNoSubcategory"))}
-          </p>
         </div>
 
         <div class="brainstorm-result__section">
@@ -1073,7 +1065,7 @@ function renderResult(root, answers, recipe) {
   `;
 
   root.querySelector('[data-action="add"]')?.addEventListener("click", (event) => {
-    addRecipeToPantry(root, recipe, event.currentTarget);
+    addRecipeToPantry(root, recipe, answers, event.currentTarget);
   });
 
   root.querySelector('[data-action="retry"]')?.addEventListener("click", () => {
@@ -1093,13 +1085,17 @@ function renderResult(root, answers, recipe) {
   });
 }
 
-function addRecipeToPantry(root, recipe, button) {
+function addRecipeToPantry(root, recipe, answers, button) {
   if (button?.disabled) return;
   if (button) button.disabled = true;
 
-  const category = ensureCategory(recipe.category);
-  const subcategory = ensureSubcategory(category, recipe.subcategory);
-  const saved = store.addRecipe({ ...recipe, category, subcategory });
+  const saved = store.addRecipe({
+    title: recipe.title,
+    category: categoryForMeal(answers?.mealType),
+    subcategory: "",
+    ingredients: recipe.ingredients,
+    steps: recipe.steps
+  });
 
   if (!saved) {
     if (button) button.disabled = false;
@@ -1141,32 +1137,6 @@ async function runGeneration(root, answers) {
   }
 }
 
-function ensureCategory(name) {
-  const value = String(name || "").trim();
-  if (!value) return "";
-
-  const existing = store.getCategories().find((category) => (
-    category.toLowerCase() === value.toLowerCase()
-  ));
-  if (existing) return existing;
-
-  store.addCategory(value);
-  return value;
-}
-
-function ensureSubcategory(category, name) {
-  const value = String(name || "").trim();
-  if (!value) return "";
-
-  const existing = store.getSubcategories(category).find((subcategory) => (
-    subcategory.toLowerCase() === value.toLowerCase()
-  ));
-  if (existing) return existing;
-
-  store.addSubcategory(category, value);
-  return value;
-}
-
 function savePromptRecipe(root, answers, button) {
   if (button?.disabled) return;
   if (button) button.disabled = true;
@@ -1180,12 +1150,10 @@ function savePromptRecipe(root, answers, button) {
     return;
   }
 
-  const category = ensureCategory(recipe.category);
-  const subcategory = ensureSubcategory(category, recipe.subcategory);
   const saved = store.addRecipe({
     title: recipe.title,
-    category,
-    subcategory,
+    category: categoryForMeal(answers?.mealType),
+    subcategory: "",
     ingredients: recipe.ingredients,
     steps: recipe.steps
   });

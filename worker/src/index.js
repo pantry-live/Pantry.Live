@@ -11,7 +11,7 @@ const ALLOWED_ORIGINS = [
   "https://pantrycooking.app",
   "http://127.0.0.1:5500"
 ];
-const RECIPE_FIELDS = ["title", "category", "subcategory", "ingredients", "steps"];
+const RECIPE_FIELDS = ["title", "ingredients", "steps"];
 const UPSTREAM_TIMEOUT_MS = 10000;
 const MAX_UPSTREAM_ATTEMPTS = 2;
 const RETRY_DELAY_MS = 400;
@@ -20,8 +20,6 @@ const RESPONSE_SCHEMA = {
   type: "OBJECT",
   properties: {
     title: { type: "STRING" },
-    category: { type: "STRING" },
-    subcategory: { type: "STRING" },
     ingredients: { type: "STRING" },
     steps: { type: "STRING" }
   },
@@ -126,8 +124,6 @@ function normalizeRecipe(value) {
 
   const recipe = {
     title: read("title"),
-    category: read("category"),
-    subcategory: read("subcategory"),
     ingredients: read("ingredients"),
     steps: read("steps")
   };

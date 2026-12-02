@@ -8,7 +8,7 @@
 
 import { readZip } from "./unzip.js";
 import { KEYWORD_RULES } from "./keywords.js";
-import { defaultCategories, t } from "./i18n.js";
+import { migrateCategory, migrateSubcategory, t } from "./i18n.js";
 import * as store from "./store.js";
 
 const FIELD_PATTERN = /^(Title|Category|Subcategory|Servings|Tags):(.*)$/i;
@@ -76,18 +76,12 @@ function weightedScore(recipe, keywords) {
 
 /** Pick a category and subcategory from the keyword rules. Returns null if nothing matches. */
 function autoSort(recipe) {
-  const englishNames = defaultCategories("en");
-  const currentNames = defaultCategories(store.getSettings().language);
-
   let best = null;
   for (const rule of KEYWORD_RULES) {
     const score = weightedScore(recipe, rule.keywords);
     if (score > 0 && (!best || score > best.score)) best = { rule, score };
   }
   if (!best) return null;
-
-  const index = englishNames.indexOf(best.rule.category);
-  const category = index >= 0 && currentNames[index] ? currentNames[index] : best.rule.category;
 
   let subcategory = "";
   let subScore = 0;
@@ -99,47 +93,18 @@ function autoSort(recipe) {
     }
   }
 
-  return { category, subcategory };
-}
-
-function ensureCategory(name) {
-  const existing = store.getCategories().find((item) => (
-    item.toLowerCase() === name.toLowerCase()
-  ));
-  if (existing) return existing;
-
-  const result = store.addCategory(name);
-  return result.ok ? result.value : "";
-}
-
-function ensureSubcategory(category, name) {
-  if (!category || !name) return "";
-
-  const existing = store.getSubcategories(category).find((item) => (
-    item.toLowerCase() === name.toLowerCase()
-  ));
-  if (existing) return existing;
-
-  const result = store.addSubcategory(category, name);
-  return result.ok ? result.value : "";
+  return { category: best.rule.category, subcategory };
 }
 
 /** Decide where a parsed recipe goes: the file's own category, or the keyword sort. */
 function placeRecipe(recipe) {
-  if (recipe.category) {
-    const category = ensureCategory(recipe.category);
-    return {
-      category,
-      subcategory: ensureSubcategory(category, recipe.subcategory)
-    };
-  }
-
-  const sorted = autoSort(recipe);
-  const category = ensureCategory(sorted?.category || t("settings.notSorted"))
-    || t("settings.notSorted");
+  const sorted = recipe.category ? null : autoSort(recipe);
+  const rawCategory = recipe.category || sorted?.category || "";
+  const category = migrateCategory(rawCategory);
+  const rawSubcategory = recipe.category ? recipe.subcategory : sorted?.subcategory;
   return {
     category,
-    subcategory: ensureSubcategory(category, sorted?.subcategory)
+    subcategory: migrateSubcategory(category, rawSubcategory)
   };
 }
 

@@ -165,8 +165,6 @@ export function geminiResponse({ status = 200, body } = {}) {
         parts: [{
           text: JSON.stringify({
             title: "Test recipe",
-            category: "Dinner",
-            subcategory: "Pasta",
             ingredients: "200 g pasta",
             steps: "Boil the pasta."
           })

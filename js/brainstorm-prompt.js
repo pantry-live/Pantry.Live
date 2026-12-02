@@ -1,9 +1,9 @@
 /*
- * Pantry — builds the chat prompt for the offline Brainstorm flow.
+ * Pantry — builds the prompts for the Brainstorm flow.
  *
- * The prompt asks an external AI chat to answer in Pantry's plain-text import
- * format, so the pasted reply can be parsed by importer.js without any extra
- * transformation.
+ * The copy-prompt and built-in AI paths share the same wording helpers. The
+ * copy prompt asks for Pantry's plain-text import layout; the built-in AI asks
+ * for strict JSON. Neither path asks for a category or subcategory.
  */
 
 import { getLanguageMeta, t } from "./i18n.js";
@@ -35,16 +35,21 @@ function restrictionsText(answers) {
   return labels.join(", ");
 }
 
-function categorySection(categories) {
-  return [
-    "Category matching:",
-    "Pantry categories already used in the app:",
-    categories.length
-      ? categories.map((category) => `- ${category}`).join("\n")
-      : "- (none yet)",
-    "",
-    'If one of the Pantry categories above is a good fit, use its exact spelling for "Category". Otherwise use a short, clear category name. "Subcategory" must also be short and non-empty.'
-  ].join("\n");
+const MEAL_CONTEXT_LABELS = {
+  breakfast: "Breakfast",
+  lunch: "Lunch",
+  dinner: "Dinner",
+  snack: "Snack",
+  dessert: "Dessert"
+};
+
+/** Language-independent meal context shared by both prompt paths. */
+export function mealContext(answers = {}) {
+  const meal = String(answers.mealType || "").trim().toLowerCase();
+  if (!meal || meal === "any" || !MEAL_CONTEXT_LABELS[meal]) {
+    return "This is a recipe for any meal.";
+  }
+  return `This is a ${MEAL_CONTEXT_LABELS[meal]} recipe.`;
 }
 
 export function unitsInstruction(units) {
@@ -61,8 +66,6 @@ function outputSection(languageName, units) {
     "Use the English field labels exactly as shown, and replace the dots with the recipe content.",
     "",
     "Title: ...",
-    "Category: ...",
-    "Subcategory: ...",
     "Tags:",
     "",
     "Ingredients:",
@@ -80,23 +83,30 @@ function outputSection(languageName, units) {
   ].join("\n");
 }
 
-/**
- * Build one deterministic chat prompt from the wizard answers and Pantry
- * categories. The same answers, categories, and UI language always produce the
- * same text.
- */
-export function buildChatPrompt(answers = {}, categories = [], units = "metric", language = "en") {
+function outputContract(languageName, units) {
+  return [
+    "Output contract:",
+    "- Create exactly one recipe for exactly 2 servings.",
+    `- Write every field entirely in ${languageName}.`,
+    "- Return strict JSON only. No markdown fences, no commentary, no HTML, and no extra fields.",
+    "- Use exactly these three string fields:",
+    "{",
+    '  "title": "Recipe title",',
+    '  "ingredients": "One ingredient per line. Put the quantity first on every line.",',
+    '  "steps": "One step per line. Do not add step numbers."',
+    "}",
+    "- Every field must be a non-empty string. Use \\n between lines inside ingredients and steps.",
+    '- The "ingredients" field must be one flat list of every ingredient needed for the finished recipe, one per line, quantity first, with no grouping headers or section labels.',
+    `- ${unitsInstruction(units)}`,
+    '- The "steps" field must contain clear chronological steps, one per line, without leading numbers because the app renders them as an ordered list.'
+  ].join("\n");
+}
+
+function buildPrompt(answers = {}, units = "metric", language = "en", output) {
   const isPantry = answers.source === "pantry";
   const languageName = getLanguageMeta(language).nativeName;
-  const categoryList = (Array.isArray(categories) ? categories : [])
-    .map((category) => String(category || "").trim())
-    .filter(Boolean);
-
-  const shared = [
-    categorySection(categoryList),
-    "",
-    outputSection(languageName, units)
-  ].join("\n");
+  const shared = output(languageName, units);
+  const meal = mealContext(answers);
 
   if (isPantry) {
     const inventory = String(answers.pantry || "").trim();
@@ -108,10 +118,11 @@ export function buildChatPrompt(answers = {}, categories = [], units = "metric",
       "- Starting point: Use what I have at home",
       `- Available inventory (a starting point, not a complete or exhaustive ingredient list): ${inventory}`,
       `- Dietary restrictions and preferences: ${restrictionsText(answers)}`,
-      `- Meal type: ${optionLabel("meal", answers.mealType || "any")}`,
       `- Maximum time: ${optionLabel("time", answers.maxTime || "any")}`,
       `- Cuisine style — continent: ${optionLabel("continent", answers.continent || "any")}`,
       `- Cuisine style — country: ${countryLabel(answers.country)}`,
+      "",
+      meal,
       "",
       "Recipe quality guidelines:",
       "1. Create exactly one recipe for exactly 2 servings.",
@@ -140,13 +151,13 @@ export function buildChatPrompt(answers = {}, categories = [], units = "metric",
     "You are an executive chef and culinary nutrition expert. Create one custom, creative, and delicious recipe for 2 servings, tailored precisely to the user's inputs and preferences.",
     "",
     "Respect every answer below. Do not ignore or contradict any of them:",
-    "- Starting point: Start with a new idea",
     `- Flavor preferences and notes: ${craving}`,
     `- Dietary restrictions and allergies: ${restrictionsText(answers)}`,
-    `- Meal type: ${optionLabel("meal", answers.mealType || "any")}`,
     `- Maximum time: ${optionLabel("time", answers.maxTime || "any")}`,
     `- Cuisine style — continent: ${optionLabel("continent", answers.continent || "any")}`,
     `- Cuisine style — country: ${countryLabel(answers.country)}`,
+    "",
+    meal,
     "",
     "Recipe quality guidelines:",
     "1. Create exactly one recipe for exactly 2 servings.",
@@ -161,6 +172,20 @@ export function buildChatPrompt(answers = {}, categories = [], units = "metric",
     "",
     shared
   ].join("\n");
+}
+
+/**
+ * Build the copy-to-chat prompt. The categories argument is kept for backwards
+ * compatibility and is intentionally ignored: recipes are saved under the
+ * meal type chosen in the wizard.
+ */
+export function buildChatPrompt(answers = {}, categories = [], units = "metric", language = "en") {
+  return buildPrompt(answers, units, language, outputSection);
+}
+
+/** Build the built-in AI prompt asking for strict JSON. */
+export function buildRecipePrompt(answers = {}, categories = [], units = "metric", language = "en") {
+  return buildPrompt(answers, units, language, outputContract);
 }
 
 /** Remove a surrounding or leading/trailing markdown code fence from AI output. */

@@ -11,10 +11,12 @@
 import * as drive from "./drive.js";
 import { getConfig } from "./auth.js";
 import {
-  defaultCategories,
-  isDefaultCategorySet,
+  CATEGORY_KEYS,
+  migrateCategory,
+  migrateSubcategory,
   normalizeLanguage,
-  setLanguage as applyLanguage
+  setLanguage as applyLanguage,
+  subcategoryKeys
 } from "./i18n.js";
 
 const DATA_VERSION = 1;
@@ -79,11 +81,12 @@ function normalizeRecipe(raw) {
   if (!title) return null;
 
   const now = new Date().toISOString();
+  const category = migrateCategory(raw.category);
   return {
     id: String(raw.id || "") || makeId(),
     title,
-    category: String(raw.category || "").trim(),
-    subcategory: String(raw.subcategory || "").trim(),
+    category,
+    subcategory: migrateSubcategory(category, raw.subcategory),
     ingredients: String(raw.ingredients || ""),
     steps: String(raw.steps || ""),
     baseServings: cleanServings(raw.baseServings),
@@ -102,33 +105,11 @@ function normalizeData(raw, detectedLanguage = "en") {
     ? source.recipes.map(normalizeRecipe).filter(Boolean)
     : [];
 
-  const categories = Array.isArray(source.categories)
-    ? [...new Set(source.categories.map((item) => String(item || "").trim()).filter(Boolean))]
-    : [];
-
-  // Keep categories referenced by old recipes visible in the chip row.
-  for (const recipe of recipes) {
-    if (recipe.category && !categories.includes(recipe.category)) {
-      categories.push(recipe.category);
-    }
-  }
-
-    // Subcategories are stored per category, e.g. { "Dinner": ["Pasta", "Curry"] }.
-  const subcategories = {};
-  const sourceSubcategories = source.subcategories && typeof source.subcategories === "object"
-    ? source.subcategories
-    : {};
-  for (const category of categories) {
-    const names = Array.isArray(sourceSubcategories[category]) ? sourceSubcategories[category] : [];
-    const cleaned = [...new Set(names.map((item) => String(item || "").trim()).filter(Boolean))];
-    if (cleaned.length) subcategories[category] = cleaned;
-  }
-
   return {
     version: DATA_VERSION,
     recipes,
-    categories,
-    subcategories,
+    categories: [...CATEGORY_KEYS],
+    subcategories: {},
     settings: {
       language: normalizeLanguage(settingsSource.language || detectedLanguage || "en"),
       languageConfirmed: Boolean(settingsSource.languageConfirmed),
@@ -237,11 +218,6 @@ function initGuest(detectedLanguage = "en") {
     data.settings.language = normalizeLanguage(detectedLanguage || data.settings.language);
   }
 
-  if (data.categories.length === 0) {
-    data.categories = defaultCategories(data.settings.language);
-    needsWrite = true;
-  }
-
   state = {
     data,
     fileId: null,
@@ -323,11 +299,6 @@ async function loadDriveData(profile, detectedLanguage = "en") {
     data.settings.language = normalizeLanguage(detectedLanguage || data.settings.language);
   }
 
-  if (data.settings.languageConfirmed && data.categories.length === 0) {
-    data.categories = defaultCategories(data.settings.language);
-    needsPush = true;
-  }
-
   return { data, fileId, offline, needsPush, loadError, sub };
 }
 
@@ -360,15 +331,11 @@ function mergeData(driveData, guestData) {
   const merged = {
     version: DATA_VERSION,
     recipes: driveData.recipes.map((recipe) => ({ ...recipe })),
-    categories: [...driveData.categories],
+    categories: [...CATEGORY_KEYS],
     subcategories: {},
     settings: { ...driveData.settings },
     updatedAt: new Date().toISOString()
   };
-
-  for (const [category, names] of Object.entries(driveData.subcategories || {})) {
-    merged.subcategories[category] = [...names];
-  }
 
   const ids = new Set(merged.recipes.map((recipe) => recipe.id));
   const titles = new Set(merged.recipes.map((recipe) => recipe.title.toLowerCase()));
@@ -381,53 +348,12 @@ function mergeData(driveData, guestData) {
     titles.add(title);
   }
 
-  const categoryByKey = new Map(
-    merged.categories.map((category) => [category.toLowerCase(), category])
-  );
-
-  const ensureCategory = (name) => {
-    const value = String(name || "").trim();
-    if (!value) return "";
-    const key = value.toLowerCase();
-    const existing = categoryByKey.get(key);
-    if (existing) return existing;
-    merged.categories.push(value);
-    categoryByKey.set(key, value);
-    return value;
-  };
-
-  for (const recipe of merged.recipes) {
-    const category = ensureCategory(recipe.category);
-    if (category) recipe.category = category;
-  }
-  for (const category of guestData.categories) {
-    ensureCategory(category);
-  }
-
-  for (const [guestCategory, names] of Object.entries(guestData.subcategories || {})) {
-    const target = ensureCategory(guestCategory);
-    if (!target) continue;
-
-    const existing = merged.subcategories[target] || [];
-    const seen = new Set(existing.map((name) => name.toLowerCase()));
-
-    for (const name of names) {
-      const value = String(name || "").trim();
-      if (!value || seen.has(value.toLowerCase())) continue;
-      existing.push(value);
-      seen.add(value.toLowerCase());
-    }
-
-    if (existing.length) merged.subcategories[target] = existing;
-  }
-
   return merged;
 }
 
 /**
- * Sign in to Drive. Guest recipes, categories, and subcategories are merged
- * into the Drive data first. The guest copy is cleared only after the merged
- * data has been saved successfully.
+ * Sign in to Drive. Guest recipes are merged into the Drive data first. The
+ * guest copy is cleared only after the merged data has been saved successfully.
  */
 export async function login(profile) {
   if (!profile) throw new Error("Profile is required.");
@@ -496,7 +422,7 @@ export function getRecipe(id) {
 }
 
 export function getCategories() {
-  return state?.data?.categories || [];
+  return [...CATEGORY_KEYS];
 }
 
 export function getSettings() {
@@ -533,11 +459,12 @@ export function addRecipe({ title, category, subcategory, ingredients, steps, ba
   if (!cleanTitle) return null;
 
   const now = new Date().toISOString();
+  const categoryKey = migrateCategory(category);
   const recipe = {
     id: makeId(),
     title: cleanTitle,
-    category: String(category || "").trim(),
-    subcategory: String(subcategory || "").trim(),
+    category: categoryKey,
+    subcategory: migrateSubcategory(categoryKey, subcategory),
     ingredients: String(ingredients || ""),
     steps: String(steps || ""),
     baseServings: cleanServings(baseServings),
@@ -561,8 +488,12 @@ export function updateRecipe(id, changes) {
     if (!title) return null;
     recipe.title = title;
   }
-  if (changes.category !== undefined) recipe.category = String(changes.category || "").trim();
-  if (changes.subcategory !== undefined) recipe.subcategory = String(changes.subcategory || "").trim();
+  if (changes.category !== undefined) recipe.category = migrateCategory(changes.category);
+  if (changes.subcategory !== undefined) {
+    recipe.subcategory = migrateSubcategory(recipe.category, changes.subcategory);
+  } else if (changes.category !== undefined) {
+    recipe.subcategory = migrateSubcategory(recipe.category, recipe.subcategory);
+  }
   if (changes.ingredients !== undefined) recipe.ingredients = String(changes.ingredients || "");
   if (changes.steps !== undefined) recipe.steps = String(changes.steps || "");
   if (changes.baseServings !== undefined) recipe.baseServings = cleanServings(changes.baseServings);
@@ -593,8 +524,8 @@ export function updateRecipes(ids, changes = {}) {
   const hasSubcategory = changes.subcategory !== undefined;
   if (!hasCategory && !hasSubcategory) return 0;
 
-  const category = hasCategory ? String(changes.category || "").trim() : "";
-  const subcategory = hasSubcategory ? String(changes.subcategory || "").trim() : "";
+  const category = hasCategory ? migrateCategory(changes.category) : "";
+  const subcategory = hasSubcategory ? changes.subcategory : "";
   const now = new Date().toISOString();
   let updated = 0;
 
@@ -607,8 +538,11 @@ export function updateRecipes(ids, changes = {}) {
     if (!categoryChanged && !subcategoryChanged) continue;
 
     if (categoryChanged) recipe.category = category;
-    if (hasSubcategory) recipe.subcategory = subcategory;
-    else if (categoryChanged) recipe.subcategory = "";
+    if (hasSubcategory) {
+      recipe.subcategory = migrateSubcategory(recipe.category, subcategory);
+    } else if (categoryChanged) {
+      recipe.subcategory = migrateSubcategory(recipe.category, recipe.subcategory);
+    }
 
     recipe.updatedAt = now;
     updated += 1;
@@ -633,25 +567,6 @@ export function deleteRecipes(ids) {
   return removed;
 }
 
-/** Swap default category names, and the recipes that use them, to the new language. Custom names are kept. */
-function swapDefaultCategoryNames(fromLanguage, toLanguage) {
-  const from = defaultCategories(fromLanguage);
-  const to = defaultCategories(toLanguage);
-
-  const renames = new Map();
-  from.forEach((name, index) => {
-    if (to[index] && to[index] !== name) renames.set(name, to[index]);
-  });
-  if (!renames.size) return;
-
-  const renamed = state.data.categories.map((category) => renames.get(category) || category);
-  state.data.categories = [...new Set(renamed)];
-
-  state.data.recipes.forEach((recipe) => {
-    if (renames.has(recipe.category)) recipe.category = renames.get(recipe.category);
-  });
-}
-
 export function setLanguage(language) {
   if (!state) return;
 
@@ -662,8 +577,6 @@ export function setLanguage(language) {
     applyLanguage(next);
     return;
   }
-
-  swapDefaultCategoryNames(previous, next);
 
   state.data.settings.language = next;
   applyLanguage(next);
@@ -688,10 +601,6 @@ export function confirmLanguage(language) {
   state.data.settings.language = next;
   state.data.settings.languageConfirmed = true;
 
-  if (state.data.categories.length === 0 || isDefaultCategorySet(state.data.categories)) {
-    state.data.categories = defaultCategories(next);
-  }
-
   applyLanguage(next);
   touch();
   emit({ type: "language", language: next });
@@ -711,168 +620,8 @@ export function markTutorialSeen() {
   touch();
 }
 
-export function addCategory(name) {
-  if (!state) return { ok: false, reason: "missing" };
-
-  const value = String(name || "").trim();
-  if (!value) return { ok: false, reason: "empty" };
-
-  const exists = state.data.categories.some((category) => (
-    category.toLowerCase() === value.toLowerCase()
-  ));
-  if (exists) return { ok: false, reason: "duplicate" };
-
-  state.data.categories.push(value);
-  touch();
-  return { ok: true, value };
-}
-
-/** Add any default categories (in the current language) that are missing. Existing categories are kept. */
-export function restoreDefaultCategories() {
-  if (!state) return { ok: false, added: 0 };
-
-  const existing = state.data.categories;
-  const missing = defaultCategories().filter((name) => (
-    !existing.some((category) => category.toLowerCase() === name.toLowerCase())
-  ));
-
-  if (!missing.length) return { ok: true, added: 0 };
-
-  state.data.categories = [...existing, ...missing];
-  touch();
-  return { ok: true, added: missing.length };
-}
-
-export function renameCategory(fromName, toName) {
-  if (!state) return { ok: false, reason: "missing" };
-
-  const from = String(fromName || "").trim();
-  const to = String(toName || "").trim();
-
-  if (!to) return { ok: false, reason: "empty" };
-  if (!state.data.categories.includes(from)) return { ok: false, reason: "missing" };
-  if (from === to) return { ok: true, value: to };
-
-  const duplicate = state.data.categories.some((category) => (
-    category.toLowerCase() === to.toLowerCase() && category !== from
-  ));
-  if (duplicate) return { ok: false, reason: "duplicate" };
-
-  state.data.categories = state.data.categories.map((category) => (
-    category === from ? to : category
-  ));
-  for (const recipe of state.data.recipes) {
-    if (recipe.category === from) recipe.category = to;
-  }
-
-    if (state.data.subcategories[from]) {
-    state.data.subcategories[to] = state.data.subcategories[from];
-    delete state.data.subcategories[from];
-  }
-
-  touch();
-  return { ok: true, value: to };
-}
-
-export function deleteCategory(name) {
-  if (!state) return { ok: false, reason: "missing" };
-
-  const value = String(name || "").trim();
-  if (!state.data.categories.includes(value)) return { ok: false, reason: "missing" };
-
-  if (state.data.categories.length <= 1) {
-    return { ok: false, reason: "last" };
-  }
-
-  const count = state.data.recipes.filter((recipe) => recipe.category === value).length;
-  if (count > 0) return { ok: false, reason: "in_use", count };
-
-  state.data.categories = state.data.categories.filter((category) => category !== value);
-  delete state.data.subcategories[value];
-  touch();
-  return { ok: true };
-}
-
 export function getSubcategories(category) {
-  if (!state) return [];
-  return [...(state.data.subcategories[category] || [])];
-}
-
-export function addSubcategory(category, name) {
-  if (!state) return { ok: false, reason: "missing" };
-
-  const parent = String(category || "").trim();
-  const value = String(name || "").trim();
-  if (!state.data.categories.includes(parent)) return { ok: false, reason: "missing" };
-  if (!value) return { ok: false, reason: "empty" };
-
-  const list = state.data.subcategories[parent] || [];
-  if (list.some((item) => item.toLowerCase() === value.toLowerCase())) {
-    return { ok: false, reason: "duplicate" };
-  }
-
-  state.data.subcategories[parent] = [...list, value];
-  touch();
-  return { ok: true, value };
-}
-
-export function renameSubcategory(category, fromName, toName) {
-  if (!state) return { ok: false, reason: "missing" };
-
-  const parent = String(category || "").trim();
-  const from = String(fromName || "").trim();
-  const to = String(toName || "").trim();
-
-  if (!state.data.categories.includes(parent)) return { ok: false, reason: "missing" };
-  if (!to) return { ok: false, reason: "empty" };
-
-  const list = state.data.subcategories[parent] || [];
-  if (!list.includes(from)) return { ok: false, reason: "missing" };
-  if (from === to) return { ok: true, value: to };
-
-  const duplicate = list.some((item) => (
-    item.toLowerCase() === to.toLowerCase() && item !== from
-  ));
-  if (duplicate) return { ok: false, reason: "duplicate" };
-
-  state.data.subcategories[parent] = list.map((item) => (item === from ? to : item));
-
-  const now = new Date().toISOString();
-  for (const recipe of state.data.recipes) {
-    if (recipe.category === parent && recipe.subcategory === from) {
-      recipe.subcategory = to;
-      recipe.updatedAt = now;
-    }
-  }
-
-  touch();
-  return { ok: true, value: to };
-}
-
-export function deleteSubcategory(category, name) {
-  if (!state) return { ok: false, reason: "missing" };
-
-  const parent = String(category || "").trim();
-  const value = String(name || "").trim();
-  if (!state.data.categories.includes(parent)) return { ok: false, reason: "missing" };
-
-  const list = state.data.subcategories[parent] || [];
-  if (!list.includes(value)) return { ok: false, reason: "missing" };
-
-  const next = list.filter((item) => item !== value);
-  if (next.length) state.data.subcategories[parent] = next;
-  else delete state.data.subcategories[parent];
-
-  const now = new Date().toISOString();
-  for (const recipe of state.data.recipes) {
-    if (recipe.category === parent && recipe.subcategory === value) {
-      recipe.subcategory = "";
-      recipe.updatedAt = now;
-    }
-  }
-
-  touch();
-  return { ok: true };
+  return subcategoryKeys(category);
 }
 
 /* ------------------------------ Saving --------------------------------- */

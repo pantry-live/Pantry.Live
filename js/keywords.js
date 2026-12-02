@@ -1,11 +1,12 @@
 /*
  * Pantry — keywords used to sort imported recipes.
  *
- * "category" is the English default name. It maps to the same position in the
- * default list for the current language, so Dinner becomes Diner in Dutch.
- * Keywords are matched as whole words, case-insensitive, in the title (weight 3),
- * the Tags line (weight 2), and the ingredients (weight 1). The best match wins.
- * Edit these lists to fit your own recipes.
+ * "category" is the English category label. The importer migrates it to one of
+ * the fixed category keys, so Dinner becomes dinner. Subcategories are kept only
+ * when they are valid for that category. Keywords are matched as whole words,
+ * case-insensitive, in the title (weight 3), the Tags line (weight 2), and the
+ * ingredients (weight 1). The best match wins. Edit these lists to fit your own
+ * recipes.
  */
 
 export const KEYWORD_RULES = [
