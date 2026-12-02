@@ -445,11 +445,18 @@ function renderChips() {
 }
 
 function filteredRecipes() {
-  return store.getRecipes().filter((recipe) => (
-    (state.category === "all" || recipe.category === state.category)
-    && (state.subcategory === "all" || recipe.subcategory === state.subcategory)
-    && matchesSearch(recipe, state.query)
-  ));
+  const collator = new Intl.Collator(getLanguageMeta().locale, {
+    sensitivity: "base",
+    numeric: true
+  });
+
+  return [...store.getRecipes()]
+    .filter((recipe) => (
+      (state.category === "all" || recipe.category === state.category)
+      && (state.subcategory === "all" || recipe.subcategory === state.subcategory)
+      && matchesSearch(recipe, state.query)
+    ))
+    .sort((a, b) => collator.compare(a.title, b.title));
 }
 
 function renderResults() {
