@@ -11,6 +11,7 @@ import { escapeHtml, icon, openModal, toast } from "../ui.js";
 import { openManual } from "../manual.js";
 import { parseRecipeText } from "../importer.js";
 import { buildChatPrompt, stripCodeFences } from "../brainstorm-prompt.js";
+import { recipeLines, renderPreview } from "../recipe-preview.js";
 import { generateRecipe } from "../brainstorm-api.js";
 import { clearAiSession, hasAiSession, onAiSessionChange, renderAiSignIn } from "../ai-auth.js";
 import { getErrorAction, nextDailyReset } from "../brainstorm-errors.js";
@@ -634,41 +635,6 @@ function bindQuestion(root, step, answers, goNext) {
 }
 
 /* ------------------------- Prompt and result ---------------------------- */
-
-function recipeLines(value) {
-  return String(value || "")
-    .split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean);
-}
-
-function renderPreview(recipe) {
-  const ingredients = recipeLines(recipe.ingredients);
-  const steps = recipeLines(recipe.steps);
-
-  return `
-    <section class="prompt-preview" aria-live="polite">
-      <h2 class="prompt-preview__title">${escapeHtml(t("brainstorm.previewTitle"))}</h2>
-      <div>
-        <h3 class="brainstorm-result__title">${escapeHtml(recipe.title)}</h3>
-      </div>
-
-      <div class="brainstorm-result__section">
-        <h3 class="brainstorm-result__heading">${escapeHtml(t("brainstorm.ingredientsLabel"))}</h3>
-        <ul class="brainstorm-result__list">
-          ${ingredients.map((line) => `<li>${escapeHtml(line)}</li>`).join("")}
-        </ul>
-      </div>
-
-      <div class="brainstorm-result__section">
-        <h3 class="brainstorm-result__heading">${escapeHtml(t("brainstorm.stepsLabel"))}</h3>
-        <ol class="brainstorm-result__list">
-          ${steps.map((line) => `<li>${escapeHtml(line)}</li>`).join("")}
-        </ol>
-      </div>
-    </section>
-  `;
-}
 
 function renderPrompt(root, answers) {
   stopRetryTimer();

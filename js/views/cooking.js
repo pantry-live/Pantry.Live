@@ -13,6 +13,7 @@ import {
   getBackCommands,
   getLanguageMeta,
   getVoiceCommands,
+  migrateCategory,
   resolveFormCategory,
   resolveFormSubcategory,
   servingsLabel,
@@ -21,6 +22,9 @@ import {
   t,
   toggleFormSubcategory
 } from "../i18n.js";
+import { parseRecipeText } from "../importer.js";
+import { stripCodeFences } from "../brainstorm-prompt.js";
+import { renderPreview } from "../recipe-preview.js";
 import {
   ingredientName,
   matchesSearch,
@@ -160,6 +164,18 @@ function handleClick(event) {
     switch (action) {
       case "add":
         showForm();
+        return;
+      case "use-brainstorm":
+        ctx?.navigate("brainstorm");
+        return;
+      case "toggle-paste":
+        togglePastePanel();
+        return;
+      case "clear-paste":
+        clearPasteInput();
+        return;
+      case "add-paste":
+        addPastedRecipe();
         return;
       case "edit-menu":
         enterEditMode();
@@ -335,6 +351,11 @@ function handleInput(event) {
     if (clearButton) clearButton.hidden = state.query.length === 0;
     renderResults();
     renderSelectionBar();
+    return;
+  }
+
+  if (event.target.matches('[data-ref="paste-input"]')) {
+    updatePastePreview();
   }
 }
 
@@ -1035,10 +1056,148 @@ function subcategoryOptions(category, selected = "") {
   `;
 }
 
+function togglePastePanel() {
+  const form = root?.querySelector('[data-form="recipe"]');
+  const panel = form?.querySelector('[data-ref="paste-panel"]');
+  const toggle = form?.querySelector('[data-action="toggle-paste"]');
+  if (!panel) return;
+
+  const open = panel.hidden;
+  panel.hidden = !open;
+  toggle?.setAttribute("aria-expanded", open ? "true" : "false");
+
+  if (open) {
+    const input = panel.querySelector('[data-ref="paste-input"]');
+    window.requestAnimationFrame(() => input?.focus());
+  }
+}
+
+function clearPasteInput() {
+  const form = root?.querySelector('[data-form="recipe"]');
+  const input = form?.querySelector('[data-ref="paste-input"]');
+  if (!input) return;
+  input.value = "";
+  updatePastePreview();
+  input.focus();
+}
+
+function emptyPastePreview() {
+  return `
+    <section class="prompt-preview prompt-preview--empty">
+      <p class="brainstorm-card__text">${escapeHtml(t("brainstorm.previewEmpty"))}</p>
+    </section>
+  `;
+}
+
+function updatePastePreview() {
+  const form = root?.querySelector('[data-form="recipe"]');
+  if (!form) return;
+
+  const input = form.querySelector('[data-ref="paste-input"]');
+  const preview = form.querySelector('[data-ref="paste-preview"]');
+  const error = form.querySelector('[data-ref="paste-error"]');
+  const addButton = form.querySelector('[data-action="add-paste"]');
+  const raw = String(input?.value || "").trim();
+
+  if (!raw) {
+    if (preview) preview.innerHTML = emptyPastePreview();
+    if (addButton) addButton.disabled = true;
+    if (error) error.hidden = true;
+    return;
+  }
+
+  const recipe = parseRecipeText(stripCodeFences(raw));
+  const valid = Boolean(recipe.title.trim());
+
+  if (preview) preview.innerHTML = valid ? renderPreview(recipe) : emptyPastePreview();
+  if (addButton) addButton.disabled = !valid;
+  if (error) {
+    error.textContent = t("brainstorm.missingTitle");
+    error.hidden = valid;
+  }
+}
+
+function addPastedRecipe() {
+  const form = root?.querySelector('[data-form="recipe"]');
+  if (!form) return;
+
+  const input = form.querySelector('[data-ref="paste-input"]');
+  const button = form.querySelector('[data-action="add-paste"]');
+  if (button?.disabled) return;
+
+  const recipe = parseRecipeText(stripCodeFences(input?.value || ""));
+  if (!recipe.title.trim()) {
+    updatePastePreview();
+    input?.focus();
+    return;
+  }
+
+  if (button) button.disabled = true;
+
+  const category = migrateCategory(recipe.category);
+  const validCategory = CATEGORY_KEYS.includes(category);
+
+  const saved = store.addRecipe({
+    title: recipe.title,
+    category: validCategory ? category : CATEGORY_FALLBACK,
+    subcategory: validCategory ? resolveFormSubcategory(category, recipe.subcategory) : "",
+    ingredients: recipe.ingredients,
+    steps: recipe.steps,
+    baseServings: parseInt(recipe.servings, 10) || undefined
+  });
+
+  if (!saved) {
+    if (button) button.disabled = false;
+    toast(t("brainstorm.saveFailedToast"), "error");
+    return;
+  }
+
+  toast(t("brainstorm.addedToast"), "success");
+  showDetail(saved.id);
+}
+
 function renderForm(recipe) {
   const isEditing = Boolean(recipe);
   const categoryValue = resolveFormCategory(recipe?.category);
   const subcategoryValue = resolveFormSubcategory(categoryValue, recipe?.subcategory);
+
+  const importActions = isEditing ? "" : `
+    <div class="brainstorm-actions recipe-import-actions">
+      <button class="button button--small" type="button" data-action="use-brainstorm"
+        aria-label="${escapeHtml(t("cooking.useBrainstorm"))}" title="${escapeHtml(t("cooking.useBrainstorm"))}">
+        ${icon("bulb")}
+      </button>
+      <button class="button button--small" type="button"
+        data-action="toggle-paste" aria-expanded="false" aria-controls="recipe-paste-panel"
+        aria-label="${escapeHtml(t("cooking.pasteRecipe"))}" title="${escapeHtml(t("cooking.pasteRecipe"))}">
+        ${icon("paste")}
+      </button>
+      <button class="button button--small" type="button" data-action="upload-recipe" disabled
+        aria-label="${escapeHtml(t("cooking.uploadPicture"))}" title="${escapeHtml(t("cooking.uploadPicture"))}">
+        ${icon("upload")}
+      </button>
+    </div>
+
+    <section class="field" id="recipe-paste-panel" data-ref="paste-panel" hidden>
+      <div class="field__label-row">
+        <label class="field__label" for="recipe-paste">${escapeHtml(t("cooking.pasteRecipeLabel"))}</label>
+        <button class="button button--ghost button--small" type="button" data-action="clear-paste">
+          ${escapeHtml(t("cooking.clearPaste"))}
+        </button>
+      </div>
+      <textarea class="textarea textarea--short" id="recipe-paste" data-ref="paste-input" rows="4"
+        placeholder="${escapeHtml(t("cooking.pasteRecipePlaceholder"))}"></textarea>
+      <p class="form-error" data-ref="paste-error" role="alert" hidden></p>
+      <div data-ref="paste-preview">
+        ${emptyPastePreview()}
+      </div>
+      <div class="brainstorm-actions">
+        <button class="button button--small" type="button" data-action="add-paste" disabled>
+          ${escapeHtml(t("brainstorm.addBtn"))}
+        </button>
+      </div>
+    </section>
+  `;
 
   root.innerHTML = `
     <div class="back-row">
@@ -1055,6 +1214,7 @@ function renderForm(recipe) {
     </div>
 
     <form class="form" data-form="recipe" novalidate>
+      ${importActions}
       <div class="field">
         <label class="field__label" for="recipe-title">${escapeHtml(t("cooking.titleLabel"))}</label>
         <input class="input" type="text" id="recipe-title" name="title"
