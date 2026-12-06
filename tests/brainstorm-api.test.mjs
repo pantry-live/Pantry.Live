@@ -26,6 +26,7 @@ const CATEGORIES = ["Dinner"];
 
 const RECIPE = {
   title: "Test Pasta",
+  category: "dinner",
   ingredients: "200 g pasta\n1 tbsp olive oil",
   steps: "Boil the pasta.\nToss with oil."
 };
@@ -75,7 +76,7 @@ test("the worker's validated recipe is preferred over legacy candidates", async 
   assert.deepEqual(recipe, direct);
 });
 
-test("returned category and subcategory fields are ignored", async () => {
+test("returned category is preserved and subcategory is dropped", async () => {
   await signInAi();
   const payload = {
     candidates: [{
@@ -88,7 +89,9 @@ test("returned category and subcategory fields are ignored", async () => {
 
   const result = await withFetch(fetch, () => generateRecipe(ANSWERS, CATEGORIES));
 
-  assert.deepEqual(result, RECIPE);
+  assert.equal(result.category, "Dinner");
+  assert.equal(result.subcategory, undefined);
+  assert.equal(result.title, RECIPE.title);
 });
 
 test("a worker recipe missing a required field is rejected", async () => {

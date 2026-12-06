@@ -6,7 +6,11 @@
  * parses the reply that is pasted back.
  */
 
-import { categoryForMeal, getLanguageMeta, t } from "../i18n.js";
+import {
+  getLanguageMeta,
+  resolveRecipeCategory,
+  t
+} from "../i18n.js";
 import { escapeHtml, icon, openModal, toast } from "../ui.js";
 import { openManual } from "../manual.js";
 import { parseRecipeText } from "../importer.js";
@@ -226,7 +230,7 @@ function renderReady(root) {
 const TOTAL_STEPS = 8;
 
 const RESTRICTION_OPTIONS = ["none", "vegetarian", "vegan", "glutenFree", "dairyFree", "nutFree"];
-const MEAL_OPTIONS = ["any", "breakfast", "lunch", "dinner", "snack", "dessert"];
+const MEAL_OPTIONS = ["breakfast", "lunch", "dinner", "snack", "dessert"];
 const TIME_OPTIONS = ["15", "30", "45", "60", "any"];
 const CONTINENT_OPTIONS = ["any", "africa", "asia", "europe", "northAmerica", "southAmerica", "oceania"];
 
@@ -282,11 +286,16 @@ function createAnswers(initial = {}) {
 
   if (!initial || typeof initial !== "object") return defaults;
 
-  return {
+  const answers = {
     ...defaults,
     ...initial,
     restrictions: Array.isArray(initial.restrictions) ? [...initial.restrictions] : []
   };
+
+  // "Any meal" is no longer offered; clear it so old drafts must pick a meal.
+  if (!MEAL_OPTIONS.includes(answers.mealType)) answers.mealType = "";
+
+  return answers;
 }
 
 function stepTitle(step, answers) {
@@ -1055,9 +1064,11 @@ function addRecipeToPantry(root, recipe, answers, button) {
   if (button?.disabled) return;
   if (button) button.disabled = true;
 
+  const category = resolveRecipeCategory(answers?.mealType);
+
   const saved = store.addRecipe({
     title: recipe.title,
-    category: categoryForMeal(answers?.mealType),
+    category,
     subcategory: "",
     ingredients: recipe.ingredients,
     steps: recipe.steps
@@ -1116,9 +1127,11 @@ function savePromptRecipe(root, answers, button) {
     return;
   }
 
+  const category = resolveRecipeCategory(answers?.mealType);
+
   const saved = store.addRecipe({
     title: recipe.title,
-    category: categoryForMeal(answers?.mealType),
+    category,
     subcategory: "",
     ingredients: recipe.ingredients,
     steps: recipe.steps

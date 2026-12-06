@@ -4,12 +4,14 @@ import test from "node:test";
 import {
   CATEGORY_FALLBACK,
   CATEGORY_KEYS,
+  DEFAULT_RECIPE_CATEGORY,
   categoryForMeal,
   categoryLabel,
   migrateCategory,
   migrateSubcategory,
   resolveFormCategory,
   resolveFormSubcategory,
+  resolveRecipeCategory,
   subcategoryKeys,
   subcategoryLabel,
   toggleFormSubcategory
@@ -57,6 +59,15 @@ test("the form always resolves to a selectable category", () => {
   assert.equal(resolveFormCategory("dinner"), "dinner");
   assert.equal(resolveFormSubcategory("dinner", "fish"), "fish");
   assert.equal(resolveFormSubcategory("dinner", "sweet"), "");
+});
+
+test("a generated recipe category follows the chosen meal type", () => {
+  assert.equal(resolveRecipeCategory("dinner"), "dinner");
+  assert.equal(resolveRecipeCategory("Dinner"), "dinner");
+  assert.equal(resolveRecipeCategory("snack"), "snack");
+  assert.equal(resolveRecipeCategory(""), DEFAULT_RECIPE_CATEGORY);
+  assert.equal(resolveRecipeCategory("any"), DEFAULT_RECIPE_CATEGORY);
+  assert.equal(DEFAULT_RECIPE_CATEGORY, "dinner");
 });
 
 test("tapping a subcategory chip toggles it off", () => {

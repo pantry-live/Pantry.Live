@@ -11,7 +11,7 @@ import * as store from "./store.js";
 
 const WORKER_URL = "https://pantry-live-proxy.pantry-live.workers.dev";
 const REQUEST_TIMEOUT_MS = 30000;
-const RECIPE_FIELDS = ["title", "ingredients", "steps"];
+const RECIPE_FIELDS = ["title", "category", "ingredients", "steps"];
 const REQUIRED_RECIPE_FIELDS = ["title", "ingredients", "steps"];
 
 class BrainstormError extends Error {

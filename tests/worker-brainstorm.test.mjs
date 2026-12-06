@@ -25,6 +25,7 @@ const GEMINI_FAILURE = {
 
 const RECIPE = {
   title: "Test recipe",
+  category: "dinner",
   ingredients: "200 g pasta",
   steps: "Boil the pasta."
 };
@@ -91,11 +92,11 @@ test("a valid recipe reserves, commits once, and returns a normalized recipe plu
   assert.equal(payload.generationConfig.responseMimeType, "application/json");
 });
 
-test("returned category and subcategory fields are stripped and counted", async () => {
+test("returned category is preserved and extra fields are dropped", async () => {
   const recipe = {
     ...RECIPE,
     category: "Dinner",
-    subcategory: "Pasta"
+    subcategory: "Vegan"
   };
   const { env, quota } = createWorkerEnv();
   const { fetch } = createWorkerFetch({
@@ -107,7 +108,9 @@ test("returned category and subcategory fields are stripped and counted", async 
   const body = await response.json();
 
   assert.equal(response.status, 200);
-  assert.deepEqual(body.recipe, RECIPE);
+  assert.equal(body.recipe.category, "Dinner");
+  assert.equal(body.recipe.subcategory, undefined);
+  assert.equal(body.recipe.title, RECIPE.title);
   assert.equal(quota.state(TEST_EMAIL).committed, 1);
 });
 

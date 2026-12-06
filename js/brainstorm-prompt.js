@@ -3,7 +3,8 @@
  *
  * The copy-prompt and built-in AI paths share the same wording helpers. The
  * copy prompt asks for Pantry's plain-text import layout; the built-in AI asks
- * for strict JSON. Neither path asks for a category or subcategory.
+ * for strict JSON. Both ask for a category that matches the chosen meal type,
+ * so generated recipes stay classifiable in the app.
  */
 
 import { getLanguageMeta, t } from "./i18n.js";
@@ -35,23 +36,6 @@ function restrictionsText(answers) {
   return labels.join(", ");
 }
 
-const MEAL_CONTEXT_LABELS = {
-  breakfast: "Breakfast",
-  lunch: "Lunch",
-  dinner: "Dinner",
-  snack: "Snack",
-  dessert: "Dessert"
-};
-
-/** Language-independent meal context shared by both prompt paths. */
-export function mealContext(answers = {}) {
-  const meal = String(answers.mealType || "").trim().toLowerCase();
-  if (!meal || meal === "any" || !MEAL_CONTEXT_LABELS[meal]) {
-    return "This is a recipe for any meal.";
-  }
-  return `This is a ${MEAL_CONTEXT_LABELS[meal]} recipe.`;
-}
-
 export function unitsInstruction(units) {
   return units === "us"
     ? "Use US units only (oz, lb, cups, tbsp, tsp, °F). Do not add metric equivalents."
@@ -66,7 +50,8 @@ function outputSection(languageName, units) {
     "Use the English field labels exactly as shown, and replace the dots with the recipe content.",
     "",
     "Title: ...",
-    "Tags:",
+    "",
+    "Category: ...",
     "",
     "Ingredients:",
     "...",
@@ -75,7 +60,7 @@ function outputSection(languageName, units) {
     "...",
     "",
     `Write all recipe content in ${languageName}.`,
-    'The "Tags:" line may be left empty or contain a short comma-separated list.',
+    "The meal type determines the category, so the Category must match the chosen meal type.",
     "One ingredient per line. Put the quantity first on every line.",
     "One step per line. Do not add step numbers.",
     "The ingredients list must be one flat list of every ingredient needed for the finished recipe, with no grouping headers or section labels.",
@@ -89,13 +74,15 @@ function outputContract(languageName, units) {
     "- Create exactly one recipe for exactly 2 servings.",
     `- Write every field entirely in ${languageName}.`,
     "- Return strict JSON only. No markdown fences, no commentary, no HTML, and no extra fields.",
-    "- Use exactly these three string fields:",
+    "- Use exactly these four string fields:",
     "{",
     '  "title": "Recipe title",',
+    '  "category": "The meal type chosen above",',
     '  "ingredients": "One ingredient per line. Put the quantity first on every line.",',
     '  "steps": "One step per line. Do not add step numbers."',
     "}",
     "- Every field must be a non-empty string. Use \\n between lines inside ingredients and steps.",
+    "- The meal type determines the category, so the category must match the chosen meal type.",
     '- The "ingredients" field must be one flat list of every ingredient needed for the finished recipe, one per line, quantity first, with no grouping headers or section labels.',
     `- ${unitsInstruction(units)}`,
     '- The "steps" field must contain clear chronological steps, one per line, without leading numbers because the app renders them as an ordered list.'
@@ -106,7 +93,7 @@ function buildPrompt(answers = {}, units = "metric", language = "en", output) {
   const isPantry = answers.source === "pantry";
   const languageName = getLanguageMeta(language).nativeName;
   const shared = output(languageName, units);
-  const meal = mealContext(answers);
+  const mealType = optionLabel("meal", answers.mealType);
 
   if (isPantry) {
     const inventory = String(answers.pantry || "").trim();
@@ -118,11 +105,10 @@ function buildPrompt(answers = {}, units = "metric", language = "en", output) {
       "- Starting point: Use what I have at home",
       `- Available inventory (a starting point, not a complete or exhaustive ingredient list): ${inventory}`,
       `- Dietary restrictions and preferences: ${restrictionsText(answers)}`,
+      `- Meal type: ${mealType}`,
       `- Maximum time: ${optionLabel("time", answers.maxTime || "any")}`,
       `- Cuisine style — continent: ${optionLabel("continent", answers.continent || "any")}`,
       `- Cuisine style — country: ${countryLabel(answers.country)}`,
-      "",
-      meal,
       "",
       "Recipe quality guidelines:",
       "1. Create exactly one recipe for exactly 2 servings.",
@@ -151,13 +137,12 @@ function buildPrompt(answers = {}, units = "metric", language = "en", output) {
     "You are an executive chef and culinary nutrition expert. Create one custom, creative, and delicious recipe for 2 servings, tailored precisely to the user's inputs and preferences.",
     "",
     "Respect every answer below. Do not ignore or contradict any of them:",
-    `- Flavor preferences and notes: ${craving}`,
+    `- Cravings: ${craving}`,
     `- Dietary restrictions and allergies: ${restrictionsText(answers)}`,
+    `- Meal type: ${mealType}`,
     `- Maximum time: ${optionLabel("time", answers.maxTime || "any")}`,
     `- Cuisine style — continent: ${optionLabel("continent", answers.continent || "any")}`,
     `- Cuisine style — country: ${countryLabel(answers.country)}`,
-    "",
-    meal,
     "",
     "Recipe quality guidelines:",
     "1. Create exactly one recipe for exactly 2 servings.",
@@ -175,9 +160,8 @@ function buildPrompt(answers = {}, units = "metric", language = "en", output) {
 }
 
 /**
- * Build the copy-to-chat prompt. The categories argument is kept for backwards
- * compatibility and is intentionally ignored: recipes are saved under the
- * meal type chosen in the wizard.
+ * Build the copy-to-chat prompt. The category is derived from the meal type, so
+ * pasted results stay classifiable in the app.
  */
 export function buildChatPrompt(answers = {}, categories = [], units = "metric", language = "en") {
   return buildPrompt(answers, units, language, outputSection);

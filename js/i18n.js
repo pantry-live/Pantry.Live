@@ -290,7 +290,6 @@ const STRINGS = {
       restrictionsOtherPlaceholder: "bijv. geen champignons",
       step4Title: "Wat voor maaltijd?",
       step4Text: "Kies de maaltijd waar dit recept voor is.",
-      mealAny: "Elke maaltijd",
       mealBreakfast: "Ontbijt",
       mealLunch: "Lunch",
       mealDinner: "Diner",
@@ -729,7 +728,6 @@ const STRINGS = {
       restrictionsOtherPlaceholder: "e.g. no mushrooms",
       step4Title: "What kind of meal?",
       step4Text: "Pick the meal this recipe is for.",
-      mealAny: "Any meal",
       mealBreakfast: "Breakfast",
       mealLunch: "Lunch",
       mealDinner: "Dinner",
@@ -1168,7 +1166,6 @@ const STRINGS = {
       restrictionsOtherPlaceholder: "z. B. keine Pilze",
       step4Title: "Welche Mahlzeit?",
       step4Text: "Wähle die Mahlzeit, für die das Rezept gedacht ist.",
-      mealAny: "Jede Mahlzeit",
       mealBreakfast: "Frühstück",
       mealLunch: "Mittagessen",
       mealDinner: "Abendessen",
@@ -1446,6 +1443,18 @@ export function migrateSubcategory(category, value) {
 export function categoryForMeal(mealType) {
   const key = String(mealType || "").trim().toLowerCase();
   return CATEGORY_KEYS.includes(key) ? key : CATEGORY_FALLBACK;
+}
+
+/** Category used when the meal type is missing or invalid. */
+export const DEFAULT_RECIPE_CATEGORY = "dinner";
+
+/**
+ * Resolve where a generated recipe is saved. The meal type is required, so a
+ * valid meal always determines the category; anything else falls back.
+ */
+export function resolveRecipeCategory(mealType) {
+  const meal = String(mealType || "").trim().toLowerCase();
+  return CATEGORY_KEYS.includes(meal) ? meal : DEFAULT_RECIPE_CATEGORY;
 }
 
 export function subcategoryKeys(category) {

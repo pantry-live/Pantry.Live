@@ -41,30 +41,33 @@ test("US prompts ask for US-only quantities in the selected language", () => {
   assert.doesNotMatch(prompt, /metric first with imperial equivalents/);
 });
 
-test("chat prompts use language-independent meal context and never ask for categories", () => {
+test("chat prompts list the chosen meal type and derive the category from it", () => {
   const prompt = buildChatPrompt({ ...PANTRY, mealType: "dinner" }, ["Dinner"], "metric", "nl");
 
-  assert.match(prompt, /This is a Dinner recipe\./);
-  assert.doesNotMatch(prompt, /Category matching/i);
-  assert.doesNotMatch(prompt, /subcategory/i);
+  assert.match(prompt, /- Meal type: Dinner/);
+  assert.doesNotMatch(prompt, /This is a Dinner recipe\./);
+  assert.doesNotMatch(prompt, /Classification/);
+  assert.doesNotMatch(prompt, /Subcategory/);
   assert.match(prompt, /Title: \.\.\./);
-  assert.match(prompt, /Tags:/);
+  assert.match(prompt, /Category: \.\.\./);
+  assert.match(prompt, /The meal type determines the category, so the Category must match the chosen meal type\./);
   assert.match(prompt, /Ingredients:/);
   assert.match(prompt, /Steps:/);
 });
 
-test("any-meal prompts use the neutral meal context", () => {
-  const prompt = buildChatPrompt({ ...PANTRY, mealType: "any" }, [], "metric", "de");
+test("fresh chats label the free-text answer as cravings", () => {
+  const prompt = buildChatPrompt(FRESH, ["Dinner"], "metric", "en");
 
-  assert.match(prompt, /This is a recipe for any meal\./);
+  assert.match(prompt, /- Cravings: something spicy/);
+  assert.doesNotMatch(prompt, /Flavor preferences and notes/);
 });
 
-test("built-in AI prompts ask only for title, ingredients, and steps", () => {
+test("built-in AI prompts ask for title, category, ingredients, and steps", () => {
   const prompt = buildRecipePrompt(FRESH, ["Dinner"], "metric", "en");
 
   assert.match(prompt, /"title"/);
+  assert.match(prompt, /"category"/);
   assert.match(prompt, /"ingredients"/);
   assert.match(prompt, /"steps"/);
-  assert.doesNotMatch(prompt, /category/i);
   assert.doesNotMatch(prompt, /subcategory/i);
 });
