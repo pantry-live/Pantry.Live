@@ -1383,7 +1383,7 @@ const MANUAL_SECTIONS = [
  * Categories and subcategories
  * ---------------------------------------------------------------------- */
 
-export const CATEGORY_KEYS = ["breakfast", "lunch", "dinner", "snack", "dessert"];
+export const CATEGORY_KEYS = ["breakfast", "lunch", "dinner", "dessert", "snack"];
 export const CATEGORY_FALLBACK = "not sorted";
 
 const SUBCATEGORY_KEYS = {
