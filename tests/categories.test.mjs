@@ -18,7 +18,7 @@ import {
 } from "../js/i18n.js";
 
 test("the category model is fixed", () => {
-  assert.deepEqual(CATEGORY_KEYS, ["breakfast", "lunch", "dinner", "snack", "dessert"]);
+  assert.deepEqual(CATEGORY_KEYS, ["breakfast", "lunch", "dinner", "dessert", "snack"]);
   assert.equal(CATEGORY_FALLBACK, "not sorted");
   assert.deepEqual(subcategoryKeys("dinner"), ["meat", "fish", "vegetarian", "vegan"]);
   assert.deepEqual(subcategoryKeys("dessert"), ["sweet", "savory"]);

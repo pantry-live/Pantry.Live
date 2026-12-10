@@ -2,11 +2,12 @@
  * Pantry — settings, manual, language, and tutorial.
  */
 
-import { LANGUAGES, t } from "../i18n.js";
+import { getLanguage, LANGUAGES, t } from "../i18n.js";
 import { escapeHtml, icon, confirmDialog, toast } from "../ui.js";
 import { exportRecipes } from "../exchange.js";
 import { importFile } from "../importer.js";
 import { openManual } from "../manual.js";
+import { openPrivacyModal } from "../legal-loader.js";
 import { clearAiSession } from "../ai-auth.js";
 import { hasConnection } from "../brainstorm-api.js";
 import { accountHtml, bindAccountActions } from "./profile.js";
@@ -128,6 +129,11 @@ export function render(root, ctx) {
           </div>
           <div class="settings-row__desc">${escapeHtml(t("settings.dataLocation"))}</div>
         </div>
+        <div class="settings-row__desc">
+          <button class="privacy-inline-link" type="button" data-action="privacy">
+            ${escapeHtml(t("privacy.openFullPolicy"))}
+          </button>
+        </div>
       </section>
     </div>
   `;
@@ -151,6 +157,8 @@ export function render(root, ctx) {
       ctx.showTutorial();
     } else if (action === "manual") {
       openManual();
+    } else if (action === "privacy") {
+      openPrivacyModal(getLanguage());
     } else if (action === "disconnect-brainstorm") {
       handleDisconnectBrainstorm(ctx);
     } else if (action === "export") {

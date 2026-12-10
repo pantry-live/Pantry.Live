@@ -1,0 +1,118 @@
+<article class="legal-doc">
+  <header>
+    <h1>Privacy Policy</h1>
+    <p class="legal-doc__meta">PantryCooking · Effective date: December 10, 2026</p>
+    <p>This Privacy Policy explains how PantryCooking ("Pantry", "we", "us", or "our") handles information when you use the PantryCooking app and website at <a href="https://pantrycooking.app">https://pantrycooking.app</a>. PantryCooking is designed to work primarily on your own device. This policy describes what is stored locally, when optional Google Drive synchronization or the optional AI Recipe Assistant is used, and the rights you have under the General Data Protection Regulation (GDPR) and other applicable privacy laws.</p>
+  </header>
+
+  <section id="data-controller">
+    <h2>1. Data Controller and Contact Information</h2>
+    <p>The data controller responsible for the processing described in this Privacy Policy is:</p>
+    <ul>
+      <li><strong>Name:</strong> Floris de Kort</li>
+      <li><strong>Location:</strong> Cologne, Germany</li>
+      <li><strong>Contact email:</strong> <a href="mailto:pantry.live@gmail.com">pantry.live@gmail.com</a></li>
+    </ul>
+    <p>You can contact the controller at the email address above with any questions about this policy or to exercise your privacy rights. This policy is effective as of December 10, 2026.</p>
+  </section>
+
+  <section id="overview">
+    <h2>2. Overview and Privacy-by-Design Approach</h2>
+    <p>PantryCooking is built around an offline-first, privacy-by-design architecture. The app is intended to keep your data under your control and to collect as little as possible.</p>
+    <ul>
+      <li><strong>Offline-first:</strong> the app works without an account and stores your pantry data on your device by default.</li>
+      <li><strong>No central user database:</strong> PantryCooking does not operate a server-side database of user accounts or personal data.</li>
+      <li><strong>No selling of personal data:</strong> we do not sell, rent, or trade your personal data.</li>
+      <li><strong>No advertising trackers or behavioral analytics:</strong> the app does not include third-party advertising trackers, profiling, or behavioral analytics.</li>
+    </ul>
+    <p>Optional features that involve third parties — Google Drive synchronization and the AI Recipe Assistant — are described in Sections 4 and 5 and are used only when you choose to activate them.</p>
+  </section>
+
+  <section id="local-data">
+    <h2>3. Data Stored Locally on Your Device</h2>
+    <p>By default, PantryCooking stores its data in your browser's <code>localStorage</code> and <code>sessionStorage</code>. This data remains on your device and is not transmitted to PantryCooking servers.</p>
+    <ul>
+      <li><code>pantry.guest.v1</code> — your guest profile and app settings, including preferences such as language, units, and theme, stored in <code>localStorage</code>.</li>
+      <li><code>pantry.cache.v1.*</code> — cached app data such as recipes, pantry entries, and related content, stored in <code>localStorage</code>.</li>
+      <li><code>pantry.session.v1</code> — temporary session state stored in <code>sessionStorage</code> that is cleared when the session ends.</li>
+    </ul>
+    <p>This local data stays on your device until you clear it in your browser or uninstall the app. Clearing your browser storage or uninstalling the app deletes it.</p>
+  </section>
+
+  <section id="google-drive">
+    <h2>4. Optional Google Drive Synchronization</h2>
+    <p>PantryCooking offers optional synchronization with Google Drive. If you sign in with Google, the app requests the following OAuth scopes:</p>
+    <ul>
+      <li><code>openid</code></li>
+      <li><code>profile</code></li>
+      <li><code>https://www.googleapis.com/auth/drive.file</code></li>
+    </ul>
+    <p>These scopes are used only to authenticate you, read your basic account profile (such as your name and locale), and create, read, and update the app's own data file in your Google Drive.</p>
+    <p>PantryCooking creates a dedicated folder named <code>Pantry App</code> and stores your application data in a file named <code>pantry-data.json</code> inside that folder.</p>
+    <p>Because the app uses the <code>drive.file</code> scope, it can only access files and folders that it creates or that you explicitly open with the app. It <strong>cannot</strong> view, read, modify, or delete any other files in your Google Drive.</p>
+    <p>PantryCooking's use of information received from Google APIs adheres to the <a href="https://developers.google.com/workspace/workspace-api-user-data-policy" target="_blank" rel="noopener noreferrer">Google API Services User Data Policy</a>, including its Limited Use requirements. Google user data is used only to provide and improve the features described in this policy, is not transferred to third parties except as necessary to provide those features or as required by law, and is not used for advertising or sold.</p>
+    <p>You can disconnect Google Drive synchronization at any time by signing out in the app. To revoke PantryCooking's access to your Google account entirely, visit <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">https://myaccount.google.com/permissions</a> and remove the app's access. Revoking access does not automatically delete data already stored in your Drive; you can delete the <code>Pantry App</code> folder or the <code>pantry-data.json</code> file directly in Google Drive.</p>
+  </section>
+
+  <section id="ai-assistant">
+    <h2>5. Optional AI Recipe Assistant</h2>
+    <p>PantryCooking includes an optional AI Recipe Assistant through the Brainstorm wizard. This feature is used only when you choose to open it.</p>
+    <p>To authenticate you, the app uses a Google ID token that is kept in memory only for the duration of the session. The token is used to verify your identity and to perform a tester/user allowlist check before AI features are enabled. PantryCooking does not store this token persistently.</p>
+    <p>When you use the wizard, only the information you enter — such as ingredients, preferences, units, and language — is sent to the AI service. Existing saved recipes and Google Drive files are never included in AI requests.</p>
+    <p>The following processors may process wizard input on our behalf:</p>
+    <ul>
+      <li><strong>Cloudflare, Inc.</strong> — Cloudflare Workers are used to proxy requests, apply rate limiting, and maintain API security.</li>
+      <li><strong>Google LLC</strong> — the Google Gemini API is used to generate recipe suggestions on a transient basis.</li>
+    </ul>
+    <p>PantryCooking does not keep persistent logs of the prompts you submit to the AI Recipe Assistant.</p>
+  </section>
+
+  <section id="legal-basis">
+    <h2>6. Legal Basis for Processing</h2>
+    <p>Where the GDPR applies, we rely on the following legal bases:</p>
+    <ul>
+      <li><strong>Article 6(1)(b) GDPR — performance of a contract:</strong> processing needed to provide the app and the features you request, such as storing local data and, when enabled, synchronizing with Google Drive.</li>
+      <li><strong>Article 6(1)(f) GDPR — legitimate interests:</strong> processing required for API security, abuse prevention, and rate limiting, balanced against your rights and freedoms.</li>
+      <li><strong>Article 6(1)(a) GDPR — consent:</strong> optional sign-in and use of Google Drive synchronization and the AI Recipe Assistant. You may withdraw your consent at any time by disconnecting the relevant feature.</li>
+    </ul>
+  </section>
+
+  <section id="international-transfers">
+    <h2>7. International Data Transfers</h2>
+    <p>PantryCooking is hosted as a static site on GitHub, and optional features use Cloudflare and Google services. These providers may process data in the United States and other countries outside the European Economic Area (EEA).</p>
+    <p>Where personal data is transferred outside the EEA, we rely on appropriate safeguards, including the EU–U.S. Data Privacy Framework where the recipient is certified, and the European Commission's Standard Contractual Clauses.</p>
+  </section>
+
+  <section id="retention-deletion">
+    <h2>8. Data Retention and Deletion</h2>
+    <ul>
+      <li><strong>Local data:</strong> stored on your device until you clear it in your browser or uninstall the app.</li>
+      <li><strong>Google Drive data:</strong> the <code>pantry-data.json</code> file remains in your Drive until you delete it; you can delete it at any time directly in Google Drive or by removing the <code>Pantry App</code> folder.</li>
+      <li><strong>AI features:</strong> Google ID tokens are kept in memory only, and prompts are processed transiently for recipe generation without persistent logging by PantryCooking.</li>
+    </ul>
+  </section>
+
+  <section id="your-rights">
+    <h2>9. Your Privacy Rights</h2>
+    <p>Depending on where you live, you may have the following rights under the GDPR or other applicable data protection laws:</p>
+    <ul>
+      <li><strong>Access:</strong> obtain confirmation of, and a copy of, the personal data we process about you.</li>
+      <li><strong>Rectification:</strong> correct inaccurate or incomplete personal data.</li>
+      <li><strong>Data portability / export:</strong> receive your data in a structured, commonly used, machine-readable format.</li>
+      <li><strong>Erasure:</strong> request deletion of your personal data.</li>
+      <li><strong>Restriction and objection:</strong> request restriction of processing or object to processing based on legitimate interests.</li>
+      <li><strong>Complaint:</strong> lodge a complaint with a supervisory authority in your country of residence, place of work, or where an alleged infringement occurred.</li>
+    </ul>
+    <p>Because most data stays on your device, you can exercise many of these rights directly: you control local storage in your browser, and you can manage or delete synchronized data in Google Drive. For any other request, contact <a href="mailto:pantry.live@gmail.com">pantry.live@gmail.com</a>.</p>
+  </section>
+
+  <section id="childrens-privacy">
+    <h2>10. Children's Privacy</h2>
+    <p>PantryCooking is not directed to children. The app is not intended for children under 13, or under 16 where a higher age applies under local law. We do not knowingly collect personal data from children. If you believe a child has provided personal data, contact <a href="mailto:pantry.live@gmail.com">pantry.live@gmail.com</a> so we can take appropriate action.</p>
+  </section>
+
+  <section id="changes">
+    <h2>11. Changes to This Privacy Policy</h2>
+    <p>We may update this Privacy Policy from time to time. Updated versions will be published at <a href="https://pantrycooking.app/privacy.html">https://pantrycooking.app/privacy.html</a> with a revised effective date. Changes take effect when published, and we encourage you to review this page periodically.</p>
+  </section>
+</article>

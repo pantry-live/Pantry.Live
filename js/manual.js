@@ -2,8 +2,9 @@
  * Pantry — shared user manual modal.
  */
 
-import { getManual, t } from "./i18n.js";
+import { getLanguage, getManual, t } from "./i18n.js";
 import { escapeHtml, icon, openModal } from "./ui.js";
+import { openPrivacyModal } from "./legal-loader.js";
 
 export function openManual(sectionId = "") {
   const wrapper = document.createElement("div");
@@ -20,6 +21,11 @@ export function openManual(sectionId = "") {
       <section class="manual__section" data-manual-section="${escapeHtml(section.id)}">
         <h2>${escapeHtml(t(section.title))}</h2>
         <p>${escapeHtml(t(section.body))}</p>
+        ${section.id === "privacy" ? `
+          <button class="privacy-inline-link" type="button" data-manual-privacy>
+            ${escapeHtml(t("privacy.openFullPolicy"))}
+          </button>
+        ` : ""}
       </section>
     `).join("")}
     <p class="manual__meta">${escapeHtml(t("manual.version"))}</p>
@@ -36,6 +42,14 @@ export function openManual(sectionId = "") {
 
   wrapper.querySelector("[data-manual-close]")
     .addEventListener("click", () => modal.close());
+
+  wrapper.querySelector("[data-manual-privacy]")
+    ?.addEventListener("click", () => {
+      modal.close();
+      openPrivacyModal(getLanguage(), {
+        onClose: () => openManual("privacy")
+      });
+    });
 
   if (sectionId) {
     window.requestAnimationFrame(() => {

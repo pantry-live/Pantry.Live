@@ -76,12 +76,12 @@ assert.equal(recipes["legacy-custom"].subcategory, "");
 assert.equal(recipes["legacy-unsorted"].category, "not sorted");
 assert.equal(recipes["legacy-unsorted"].subcategory, "");
 
-assert.deepEqual(store.getCategories(), ["breakfast", "lunch", "dinner", "snack", "dessert"]);
+assert.deepEqual(store.getCategories(), ["breakfast", "lunch", "dinner", "dessert", "snack"]);
 assert.deepEqual(store.getSubcategories("dinner"), ["meat", "fish", "vegetarian", "vegan"]);
 assert.deepEqual(store.getSubcategories("dessert"), ["sweet", "savory"]);
 
 const data = store.getData();
-assert.deepEqual(data.categories, ["breakfast", "lunch", "dinner", "snack", "dessert"]);
+assert.deepEqual(data.categories, ["breakfast", "lunch", "dinner", "dessert", "snack"]);
 assert.deepEqual(data.subcategories, {});
 
 const updated = store.updateRecipes(["legacy-dinner", "legacy-custom"], {
@@ -100,7 +100,7 @@ assert.equal(store.getRecipe("legacy-dinner").category, "dessert");
 assert.equal(store.getRecipe("legacy-dinner").subcategory, "sweet");
 assert.equal(store.getRecipe("legacy-dessert").category, "dessert");
 assert.equal(store.getRecipe("legacy-dessert").subcategory, "sweet");
-assert.deepEqual(store.getCategories(), ["breakfast", "lunch", "dinner", "snack", "dessert"]);
+assert.deepEqual(store.getCategories(), ["breakfast", "lunch", "dinner", "dessert", "snack"]);
 
 const { importFile } = await import("../js/importer.js");
 const text = [

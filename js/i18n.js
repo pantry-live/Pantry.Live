@@ -464,8 +464,14 @@ const STRINGS = {
       brainstormTitle: "Brainstormen",
       brainstormBody: "Brainstorm gebruikt de AI van Google, Gemini, om recepten voor te stellen op basis van de ingrediënten die je hebt. Je antwoorden worden via een Pantry-server naar Google gestuurd, en je opgeslagen recepten worden niet meegestuurd.",
       privacyTitle: "Privacy en uitloggen",
-      privacyBody: "Je kunt Pantry direct gebruiken, en je recepten worden dan alleen in deze browser bewaard. Wil je ze in Google Drive bewaren, log dan in via instellingen. Pantry gebruikt de drive.file-scope en kan alleen bestanden zien die de app zelf aanmaakt. Pantry gebruikt geen analytics en toont geen advertenties. Je recepten blijven in deze browser, met of zonder inloggen. Als je uitlogt, wordt de toegang tot je Drive ingetrokken en ga je terug naar de lokale modus, met een kopie van je recepten op dit apparaat. Je recepten blijven ook in Google Drive staan. Iedereen die deze browser gebruikt, kan die kopie zien. Log dus uit op gedeelde apparaten en wis de gegevens van de site als je klaar bent. Lokale recepten worden alleen samengevoegd met Drive als dezelfde Google-account opnieuw inlogt. De ingebouwde AI in Brainstorm gebruikt wel een Pantry-server: bij een receptverzoek worden je Brainstorm-antwoorden en je inlogtoken naar die server gestuurd. De server controleert of je een goedgekeurde tester bent en stuurt het verzoek door naar Google. Je recepten worden niet meegestuurd. Je kunt de toegang altijd intrekken via je Google-account.",
+      privacyBody: "Pantry bewaart je recepten in deze browser. Met Google Drive blijven ze ook in je eigen Drive. Pantry gebruikt geen analytics en toont geen advertenties. De ingebouwde AI in Brainstorm stuurt je antwoorden en aanmelding via een Pantry-server naar Google; je opgeslagen recepten worden niet meegestuurd.",
       version: "Pantry 1.0 — statische receptenapp"
+    },
+    privacy: {
+      title: "Privacybeleid",
+      openFullPolicy: "Volledig privacybeleid",
+      backToApp: "Terug naar Pantry",
+      loading: "Privacybeleid laden…"
     },
     errors: {
       authFailed: "Inloggen is niet gelukt.",
@@ -902,8 +908,14 @@ const STRINGS = {
       brainstormTitle: "Brainstorm",
       brainstormBody: "Brainstorm uses Google's AI, Gemini, to suggest recipes from the ingredients you have. Your answers are sent through a Pantry server to Google, and your saved recipes are not included.",
       privacyTitle: "Privacy and signing out",
-      privacyBody: "You can use Pantry right away, and your recipes are then stored only in this browser. To keep them in Google Drive, sign in via Settings. Pantry uses the drive.file scope and can only see files it creates itself. Pantry uses no analytics and shows no ads. Your recipes stay in this browser, with or without signing in. When you sign out, access to your Drive is revoked and you return to local mode with a copy of your recipes on this device. Your recipes also remain in Google Drive. Anyone who uses this browser can see that copy, so sign out on shared devices and clear site data when you are done. Local recipes are only merged into Drive when the same Google account signs in again. Built-in AI in Brainstorm does use a Pantry server: when you ask for a recipe, your Brainstorm answers and your sign-in token are sent to that server, which checks that you are an approved tester and forwards the request to Google. Your recipes are not sent. You can revoke access at any time in your Google Account.",      
+      privacyBody: "Pantry keeps your recipes in this browser. With Google Drive they are also saved to your own Drive. Pantry uses no analytics and shows no ads. Built-in AI in Brainstorm sends your answers and sign-in through a Pantry server to Google; your saved recipes are not sent.",      
       version: "Pantry 1.0 — static recipe app"
+    },
+    privacy: {
+      title: "Privacy policy",
+      openFullPolicy: "Full privacy policy",
+      backToApp: "Back to Pantry",
+      loading: "Loading privacy policy…"
     },
     errors: {
       authFailed: "Sign-in failed.",
@@ -1340,8 +1352,14 @@ const STRINGS = {
       brainstormTitle: "Brainstormen",
       brainstormBody: "Brainstorm nutzt Googles KI Gemini, um Rezepte aus den Zutaten vorzuschlagen, die du hast. Deine Angaben werden über einen Pantry-Server an Google gesendet. Deine gespeicherten Rezepte werden nicht mitgesendet.",
       privacyTitle: "Datenschutz und Abmelden",
-      privacyBody: "Du kannst Pantry sofort nutzen, und deine Rezepte werden dann nur in diesem Browser gespeichert. Um sie in Google Drive zu speichern, melde dich über Einstellungen an. Pantry nutzt den drive.file-Bereich und sieht nur Dateien, die die App selbst erstellt. Pantry verwendet keine Analysen und zeigt keine Werbung. Deine Rezepte bleiben in diesem Browser, mit oder ohne Anmeldung. Wenn du dich abmeldest, wird der Zugriff auf dein Drive widerrufen und du kehrst zum lokalen Modus zurück, mit einer Kopie deiner Rezepte auf diesem Gerät. Deine Rezepte bleiben auch in Google Drive. Jeder, der diesen Browser nutzt, kann diese Kopie sehen. Melde dich daher auf gemeinsam genutzten Geräten ab und lösche die Website-Daten, wenn du fertig bist. Lokale Rezepte werden nur dann mit Drive zusammengeführt, wenn sich dasselbe Google-Konto erneut anmeldet. Die eingebaute KI in Brainstorm nutzt jedoch einen Pantry-Server: Bei einer Rezeptanfrage werden deine Brainstorm-Angaben und dein Anmelde-Token an diesen Server gesendet. Der Server prüft, ob du ein freigegebener Tester bist, und leitet die Anfrage an Google weiter. Deine Rezepte werden nicht mitgesendet. Du kannst den Zugriff jederzeit in deinem Google-Konto widerrufen.",      
+      privacyBody: "Pantry speichert deine Rezepte in diesem Browser. Mit Google Drive werden sie zusätzlich in deinem eigenen Drive gespeichert. Pantry verwendet keine Analysen und zeigt keine Werbung. Die integrierte KI in Brainstorm sendet deine Antworten und Anmeldung über einen Pantry-Server an Google; deine gespeicherten Rezepte werden nicht mitgesendet.",      
       version: "Pantry 1.0 — statische Rezept-App"
+    },
+    privacy: {
+      title: "Datenschutzerklärung",
+      openFullPolicy: "Vollständige Datenschutzerklärung",
+      backToApp: "Zurück zu Pantry",
+      loading: "Datenschutzerklärung wird geladen…"
     },
     errors: {
       authFailed: "Anmeldung fehlgeschlagen.",

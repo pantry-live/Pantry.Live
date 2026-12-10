@@ -7,12 +7,14 @@
  */
 
 import {
+  getLanguage,
   getLanguageMeta,
   resolveRecipeCategory,
   t
 } from "../i18n.js";
 import { escapeHtml, icon, openModal, toast } from "../ui.js";
 import { openManual } from "../manual.js";
+import { openPrivacyModal } from "../legal-loader.js";
 import { parseRecipeText } from "../importer.js";
 import { buildChatPrompt, stripCodeFences } from "../brainstorm-prompt.js";
 import { recipeLines, renderPreview } from "../recipe-preview.js";
@@ -76,11 +78,16 @@ function showAiNotice(onContinue) {
   if (aiNoticeOpen) return;
 
   aiNoticeOpen = true;
-  openModal({
+  const modal = openModal({
     title: t("brainstorm.aiNoticeTitle"),
     body: `
       <p>${escapeHtml(t("brainstorm.aiNoticeBody"))}</p>
       <p><strong>${escapeHtml(t("brainstorm.aiNoticeDisclaimer"))}</strong></p>
+      <p>
+        <button class="privacy-inline-link" type="button" data-ai-privacy>
+          ${escapeHtml(t("privacy.openFullPolicy"))}
+        </button>
+      </p>
     `,
     closable: false,
     onClose: () => {
@@ -107,6 +114,19 @@ function showAiNotice(onContinue) {
         }
       }
     ]
+  });
+
+  modal.body?.querySelector("[data-ai-privacy]")?.addEventListener("click", () => {
+    const resume = noticeContinue;
+
+    // Close the notice before opening the policy so only one modal traps focus.
+    modal.close();
+    openPrivacyModal(getLanguage(), {
+      onClose: () => {
+        aiNoticeOpen = false;
+        showAiNotice(resume || undefined);
+      }
+    });
   });
 }
 

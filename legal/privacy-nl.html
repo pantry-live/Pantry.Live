@@ -1,0 +1,118 @@
+<article class="legal-doc">
+  <header>
+    <h1>Privacybeleid</h1>
+    <p class="legal-doc__meta">PantryCooking · Ingangsdatum: 10 december 2026</p>
+    <p>Dit privacybeleid legt uit hoe PantryCooking ("Pantry", "wij", "ons" of "onze") omgaat met gegevens wanneer je de PantryCooking-app en website op <a href="https://pantrycooking.app">https://pantrycooking.app</a> gebruikt. PantryCooking is zo ontworpen dat het vooral op je eigen apparaat werkt. Dit beleid beschrijft welke gegevens lokaal worden opgeslagen, wanneer optionele Google Drive-synchronisatie of de optionele AI-receptassistent wordt gebruikt, en welke rechten je hebt op grond van de Algemene verordening gegevensbescherming (AVG/GDPR) en andere toepasselijke privacywetgeving.</p>
+  </header>
+
+  <section id="data-controller">
+    <h2>1. Verwerkingsverantwoordelijke en contactgegevens</h2>
+    <p>De verwerkingsverantwoordelijke voor de in dit privacybeleid beschreven verwerking is:</p>
+    <ul>
+      <li><strong>Naam:</strong> Floris de Kort</li>
+      <li><strong>Locatie:</strong> Keulen, Duitsland</li>
+      <li><strong>Contact-e-mailadres:</strong> <a href="mailto:pantry.live@gmail.com">pantry.live@gmail.com</a></li>
+    </ul>
+    <p>Je kunt contact opnemen met de verwerkingsverantwoordelijke via het bovenstaande e-mailadres met vragen over dit beleid of om je privacyrechten uit te oefenen. Dit beleid is van kracht met ingang van 10 december 2026.</p>
+  </section>
+
+  <section id="overview">
+    <h2>2. Overzicht en privacy-by-designbenadering</h2>
+    <p>PantryCooking is gebouwd rond een offline-first, privacy-by-designarchitectuur. De app is bedoeld om je gegevens onder jouw controle te houden en zo weinig mogelijk gegevens te verzamelen.</p>
+    <ul>
+      <li><strong>Offline-first:</strong> de app werkt zonder account en slaat je voorraadgegevens standaard op je apparaat op.</li>
+      <li><strong>Geen centrale gebruikersdatabase:</strong> PantryCooking beheert geen server-side database met gebruikersaccounts of persoonsgegevens.</li>
+      <li><strong>Geen verkoop van persoonsgegevens:</strong> wij verkopen, verhuren of verhandelen je persoonsgegevens niet.</li>
+      <li><strong>Geen advertentietrackers of gedragsanalyses:</strong> de app bevat geen advertentietrackers, profilering of gedragsanalyses van derden.</li>
+    </ul>
+    <p>Optionele functies waarbij derden betrokken zijn — Google Drive-synchronisatie en de AI-receptassistent — worden beschreven in secties 4 en 5 en worden alleen gebruikt als je ervoor kiest ze te activeren.</p>
+  </section>
+
+  <section id="local-data">
+    <h2>3. Gegevens die lokaal op je apparaat worden opgeslagen</h2>
+    <p>Standaard slaat PantryCooking gegevens op in de <code>localStorage</code> en <code>sessionStorage</code> van je browser. Deze gegevens blijven op je apparaat en worden niet naar servers van PantryCooking verzonden.</p>
+    <ul>
+      <li><code>pantry.guest.v1</code> — je gastprofiel en app-instellingen, waaronder voorkeuren zoals taal, eenheden en thema, opgeslagen in <code>localStorage</code>.</li>
+      <li><code>pantry.cache.v1.*</code> — in de cache opgeslagen app-gegevens, zoals recepten, voorraadgegevens en gerelateerde inhoud, opgeslagen in <code>localStorage</code>.</li>
+      <li><code>pantry.session.v1</code> — tijdelijke sessiestatus in <code>sessionStorage</code> die wordt gewist wanneer de sessie eindigt.</li>
+    </ul>
+    <p>Deze lokale gegevens blijven op je apparaat staan totdat je ze in je browser wist of de app verwijdert. Als je je browseropslag wist of de app verwijdert, worden deze gegevens verwijderd.</p>
+  </section>
+
+  <section id="google-drive">
+    <h2>4. Optionele Google Drive-synchronisatie</h2>
+    <p>PantryCooking biedt optionele synchronisatie met Google Drive. Als je met Google inlogt, vraagt de app de volgende OAuth-scopes aan:</p>
+    <ul>
+      <li><code>openid</code></li>
+      <li><code>profile</code></li>
+      <li><code>https://www.googleapis.com/auth/drive.file</code></li>
+    </ul>
+    <p>Deze scopes worden uitsluitend gebruikt om je te authenticeren, je basisprofielgegevens (zoals naam en taalinstelling) te lezen en het eigen gegevensbestand van de app in je Google Drive aan te maken, te lezen en bij te werken.</p>
+    <p>PantryCooking maakt een speciale map met de naam <code>Pantry App</code> aan en slaat je app-gegevens op in een bestand met de naam <code>pantry-data.json</code> in die map.</p>
+    <p>Omdat de app de scope <code>drive.file</code> gebruikt, heeft zij alleen toegang tot bestanden en mappen die zij zelf aanmaakt of die je expliciet met de app opent. De app kan <strong>geen</strong> andere bestanden in je Google Drive bekijken, lezen, wijzigen of verwijderen.</p>
+    <p>Het gebruik van gegevens die PantryCooking via Google API's ontvangt, voldoet aan het <a href="https://developers.google.com/workspace/workspace-api-user-data-policy" target="_blank" rel="noopener noreferrer">Google API Services User Data Policy</a>, inclusief de vereisten inzake beperkt gebruik (Limited Use). Google-gebruikersgegevens worden uitsluitend gebruikt om de in dit beleid beschreven functies te leveren en te verbeteren, worden niet aan derden verstrekt tenzij dat nodig is om die functies te leveren of wettelijk verplicht is, en worden niet gebruikt voor advertenties en niet verkocht.</p>
+    <p>Je kunt Google Drive-synchronisatie op elk moment uitschakelen door je in de app af te melden. Om de toegang van PantryCooking tot je Google-account volledig in te trekken, ga je naar <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">https://myaccount.google.com/permissions</a> en verwijder je de toegang van de app. Het intrekken van toegang verwijdert niet automatisch gegevens die al in je Drive zijn opgeslagen; je kunt de map <code>Pantry App</code> of het bestand <code>pantry-data.json</code> rechtstreeks in Google Drive verwijderen.</p>
+  </section>
+
+  <section id="ai-assistant">
+    <h2>5. Optionele AI-receptassistent</h2>
+    <p>PantryCooking bevat een optionele AI-receptassistent via de Brainstorm-wizard. Deze functie wordt alleen gebruikt als je ervoor kiest haar te openen.</p>
+    <p>Om je te authenticeren gebruikt de app een Google ID-token dat alleen in het geheugen wordt bewaard voor de duur van de sessie. Het token wordt gebruikt om je identiteit te verifiëren en om een allowlistcontrole voor testers/gebruikers uit te voeren voordat AI-functies worden ingeschakeld. PantryCooking bewaart dit token niet permanent.</p>
+    <p>Wanneer je de wizard gebruikt, wordt alleen de informatie die je invoert — zoals ingrediënten, voorkeuren, eenheden en taal — naar de AI-dienst verzonden. Bestaande opgeslagen recepten en Google Drive-bestanden worden nooit in AI-verzoeken opgenomen.</p>
+    <p>De volgende verwerkers kunnen wizard-invoer namens ons verwerken:</p>
+    <ul>
+      <li><strong>Cloudflare, Inc.</strong> — Cloudflare Workers worden gebruikt om verzoeken te proxyen, snelheidslimieten toe te passen en de API-beveiliging te waarborgen.</li>
+      <li><strong>Google LLC</strong> — de Google Gemini API wordt gebruikt om receptsuggesties tijdelijk te genereren.</li>
+    </ul>
+    <p>PantryCooking houdt geen permanente logboeken bij van de prompts die je naar de AI-receptassistent stuurt.</p>
+  </section>
+
+  <section id="legal-basis">
+    <h2>6. Rechtsgrondslag voor de verwerking</h2>
+    <p>Waar de AVG van toepassing is, baseren wij ons op de volgende rechtsgrondslagen:</p>
+    <ul>
+      <li><strong>Artikel 6, lid 1, punt b, AVG — uitvoering van een overeenkomst:</strong> verwerking die nodig is om de app en de door jou gevraagde functies te leveren, zoals het lokaal opslaan van gegevens en, indien ingeschakeld, het synchroniseren met Google Drive.</li>
+      <li><strong>Artikel 6, lid 1, punt f, AVG — gerechtvaardigde belangen:</strong> verwerking die nodig is voor API-beveiliging, misbruikpreventie en snelheidsbeperking, afgewogen tegen jouw rechten en vrijheden.</li>
+      <li><strong>Artikel 6, lid 1, punt a, AVG — toestemming:</strong> optioneel inloggen en gebruik van Google Drive-synchronisatie en de AI-receptassistent. Je kunt je toestemming op elk moment intrekken door de betreffende functie uit te schakelen.</li>
+    </ul>
+  </section>
+
+  <section id="international-transfers">
+    <h2>7. Internationale gegevensoverdrachten</h2>
+    <p>PantryCooking wordt gehost als een statische site op GitHub en optionele functies maken gebruik van diensten van Cloudflare en Google. Deze aanbieders kunnen gegevens verwerken in de Verenigde Staten en andere landen buiten de Europese Economische Ruimte (EER).</p>
+    <p>Wanneer persoonsgegevens buiten de EER worden overgedragen, baseren wij ons op passende waarborgen, waaronder het EU–VS-kader voor gegevensbescherming (EU–U.S. Data Privacy Framework) wanneer de ontvanger is gecertificeerd, en de standaardcontractbepalingen (Standard Contractual Clauses) van de Europese Commissie.</p>
+  </section>
+
+  <section id="retention-deletion">
+    <h2>8. Bewaartermijnen en verwijdering</h2>
+    <ul>
+      <li><strong>Lokale gegevens:</strong> opgeslagen op je apparaat totdat je ze in je browser wist of de app verwijdert.</li>
+      <li><strong>Google Drive-gegevens:</strong> het bestand <code>pantry-data.json</code> blijft in je Drive totdat je het verwijdert; je kunt het op elk moment rechtstreeks in Google Drive verwijderen of door de map <code>Pantry App</code> te verwijderen.</li>
+      <li><strong>AI-functies:</strong> Google ID-tokens worden alleen in het geheugen bewaard en prompts worden tijdelijk verwerkt voor het genereren van recepten, zonder permanente logging door PantryCooking.</li>
+    </ul>
+  </section>
+
+  <section id="your-rights">
+    <h2>9. Je privacyrechten</h2>
+    <p>Afhankelijk van waar je woont, kun je op grond van de AVG of andere toepasselijke gegevensbeschermingswetgeving de volgende rechten hebben:</p>
+    <ul>
+      <li><strong>Inzage:</strong> bevestiging en een kopie ontvangen van de persoonsgegevens die wij over je verwerken.</li>
+      <li><strong>Rectificatie:</strong> onjuiste of onvolledige persoonsgegevens laten corrigeren.</li>
+      <li><strong>Gegevensoverdraagbaarheid / export:</strong> je gegevens ontvangen in een gestructureerd, algemeen gebruikt en machineleesbaar formaat.</li>
+      <li><strong>Verwijdering:</strong> verzoeken om verwijdering van je persoonsgegevens.</li>
+      <li><strong>Beperking en bezwaar:</strong> verzoeken om beperking van de verwerking of bezwaar maken tegen verwerking op basis van gerechtvaardigde belangen.</li>
+      <li><strong>Klacht:</strong> een klacht indienen bij een toezichthoudende autoriteit in je land van verblijf, je werkplek of de plaats waar een vermeende inbreuk heeft plaatsgevonden.</li>
+    </ul>
+    <p>Omdat de meeste gegevens op je apparaat blijven, kun je veel van deze rechten rechtstreeks uitoefenen: je beheert de lokale opslag in je browser en kunt gesynchroniseerde gegevens in Google Drive beheren of verwijderen. Voor andere verzoeken kun je contact opnemen via <a href="mailto:pantry.live@gmail.com">pantry.live@gmail.com</a>.</p>
+  </section>
+
+  <section id="childrens-privacy">
+    <h2>10. Privacy van kinderen</h2>
+    <p>PantryCooking is niet gericht op kinderen. De app is niet bedoeld voor kinderen onder de 13 jaar, of onder de 16 jaar waar op grond van lokaal recht een hogere leeftijd geldt. Wij verzamelen niet bewust persoonsgegevens van kinderen. Als je denkt dat een kind persoonsgegevens heeft verstrekt, neem dan contact op via <a href="mailto:pantry.live@gmail.com">pantry.live@gmail.com</a> zodat wij passende maatregelen kunnen nemen.</p>
+  </section>
+
+  <section id="changes">
+    <h2>11. Wijzigingen in dit privacybeleid</h2>
+    <p>Wij kunnen dit privacybeleid van tijd tot tijd bijwerken. Bijgewerkte versies worden gepubliceerd op <a href="https://pantrycooking.app/privacy.html">https://pantrycooking.app/privacy.html</a> met een herziene ingangsdatum. Wijzigingen treden in werking zodra ze zijn gepubliceerd. We raden je aan deze pagina regelmatig te raadplegen.</p>
+  </section>
+</article>
