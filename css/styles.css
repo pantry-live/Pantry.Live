@@ -551,6 +551,13 @@ body.keyboard-open .tabbar {
   flex-wrap: wrap;
 }
 
+.page-header__leading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
 .page-title {
   font-size: 26px;
   font-weight: 700;
@@ -1950,6 +1957,12 @@ body.keyboard-open .tabbar {
   gap: 22px;
 }
 
+.settings-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
 .settings-list {
   display: grid;
   gap: 14px;
@@ -2029,6 +2042,18 @@ body.keyboard-open .tabbar {
 
 .settings-row--danger .settings-row__title {
   color: var(--danger);
+}
+
+.settings-row--danger .settings-row__control {
+  margin-left: auto;
+  align-self: flex-start;
+  margin-top: -2px;
+}
+
+.settings-row--disabled,
+.settings-row--disabled .settings-row__title {
+  color: var(--text-muted);
+  opacity: 0.6;
 }
 
 .settings-tiles {
@@ -2622,6 +2647,17 @@ body.keyboard-open .tabbar {
 
   .settings-row__control {
     width: 100%;
+  }
+
+  .settings-row[data-action="delete-data"],
+  .settings-row[data-action="open-settings"] {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .settings-row[data-action="delete-data"] .settings-row__control,
+  .settings-row[data-action="open-settings"] .settings-row__control {
+    width: auto;
   }
 
   .settings-row__control .select {

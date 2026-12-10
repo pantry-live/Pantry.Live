@@ -727,6 +727,23 @@ export function retrySave() {
   if (state?.dirty) scheduleSave(true);
 }
 
+/** Remove all local Pantry data and reset to a fresh guest state. */
+export function clearLocalData() {
+  cancelPendingSave();
+
+  const language = state?.data?.settings?.language || "en";
+  if (state?.profileSub) clearCache(state.profileSub);
+  clearGuest();
+  try {
+    localStorage.removeItem(GUEST_OWNER_KEY);
+  } catch {
+    /* Ignore. */
+  }
+
+  state = null;
+  initGuest(language);
+}
+
 /** Clear in-memory state and the current account's Drive cache. Guest data is kept. */
 export function destroy() {
   cancelPendingSave();

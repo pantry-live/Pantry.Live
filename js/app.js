@@ -8,6 +8,7 @@ import * as store from "./store.js";
 import * as cookingView from "./views/cooking.js";
 import * as shoppingView from "./views/shopping.js";
 import * as brainstormView from "./views/brainstorm.js";
+import * as profileView from "./views/profile.js";
 import * as settingsView from "./views/settings.js";
 import { runOnboarding, showTutorial } from "./onboarding.js";
 import { detectLanguage, setLanguage, t } from "./i18n.js";
@@ -20,6 +21,11 @@ const VIEWS = {
   cooking: cookingView,
   shopping: shoppingView,
   brainstorm: brainstormView
+};
+
+const SCREENS = {
+  profile: profileView,
+  settings: settingsView
 };
 
 const INTRO_START_DELAY = 300;
@@ -36,7 +42,7 @@ const elements = {
   app: document.getElementById("app"),
   view: document.getElementById("view"),
   homeButton: document.getElementById("header-home"),
-  settingsButton: document.getElementById("open-settings"),
+  profileButton: document.getElementById("open-profile"),
   tabbar: document.querySelector(".tabbar"),
   tabButtons: [...document.querySelectorAll("[data-tab]")]
 };
@@ -54,8 +60,8 @@ const ctx = {
   navigate(tab) {
     showTab(tab);
   },
-  openSettings,
-  closeSettings() {
+  openScreen,
+  closeScreen() {
     showTab(currentTab);
   },
   setBack(handler) {
@@ -135,7 +141,7 @@ async function prepareAuth() {
   try {
     await auth.init();
   } catch {
-    /* Sign-in reports its own error from Settings. */
+    /* Sign-in reports its own error from Profile. */
   }
 }
 
@@ -256,10 +262,11 @@ function showTab(tab) {
   applyChrome();
 }
 
-function openSettings() {
+function openScreen(name) {
+  if (!SCREENS[name]) return;
   if (!store.getData()) return;
 
-  currentScreen = "settings";
+  currentScreen = name;
   mountCurrent();
   updateActiveTab();
   applyChrome();
@@ -284,9 +291,7 @@ function mountCurrent() {
   content.className = "page";
   elements.view.append(content);
 
-  const module = currentScreen === "settings"
-  ? settingsView
-  : VIEWS[currentTab];
+  const module = SCREENS[currentScreen] || VIEWS[currentTab];
 
   try {
     activeCleanup = module.render(content, ctx) || null;
@@ -309,13 +314,13 @@ function applyChrome() {
   });
 
   elements.tabbar?.setAttribute("aria-label", t("nav.main"));
-  elements.settingsButton?.setAttribute("aria-label", t("nav.settings"));
+  elements.profileButton?.setAttribute("aria-label", t("nav.profile"));
 
   if (elements.app?.hidden) {
     document.title = "Pantry";
   } else {
-      const label = currentScreen === "settings"
-      ? t("nav.settings")
+    const label = SCREENS[currentScreen]
+      ? t(`nav.${currentScreen}`)
       : t(`nav.${currentTab}`);
     document.title = `${label} · Pantry`;
   }
@@ -488,7 +493,7 @@ function bindEvents() {
     showTab("cooking");
   });
 
-  elements.settingsButton?.addEventListener("click", openSettings);
+  elements.profileButton?.addEventListener("click", () => openScreen("profile"));
 
   for (const button of elements.tabButtons) {
     button.addEventListener("click", () => showTab(button.dataset.tab));

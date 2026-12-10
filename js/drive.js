@@ -167,6 +167,20 @@ export function resetCache() {
   cachedFileId = null;
 }
 
+/** Delete the app's data file. A missing folder or file is treated as already gone. */
+export async function deleteDataFile({ folderName, fileName }) {
+  const folderId = await findFolder(folderName);
+  if (!folderId) return;
+
+  const fileId = await findFile(fileName, folderId);
+  if (!fileId) return;
+
+  await driveFetch(`${DRIVE_API}/files/${encodeURIComponent(fileId)}`, {
+    method: "DELETE"
+  });
+  resetCache();
+}
+
 /**
  * Find or create the data file and read it.
  * `data` is null when the file is empty or contains JSON null.
