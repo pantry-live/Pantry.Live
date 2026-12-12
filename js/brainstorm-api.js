@@ -36,7 +36,6 @@ const WORKER_ERROR_CODES = {
   daily_limit: "dailyLimit",
   too_many_requests: "tooManyRequests",
   upstream_rate_limited: "upstreamRateLimited",
-  output_truncated: "outputTruncated",
   upstream_unavailable: "server",
   signin_expired: "invalidKey",
   not_tester: "permission",

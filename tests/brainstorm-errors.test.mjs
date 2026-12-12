@@ -19,8 +19,7 @@ test("maps each Brainstorm error to an action", () => {
     permission: "none",
     server: "retry",
     network: "retry",
-    malformed: "retry",
-    outputTruncated: "retry"
+    malformed: "retry"
   };
 
   for (const [code, action] of Object.entries(expected)) {

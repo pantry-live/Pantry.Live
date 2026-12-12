@@ -7,6 +7,8 @@
  * unicode fractions, and simple ranges like "2-3".
  */
 
+import { getLanguageMeta } from "./i18n.js";
+
 const UNICODE_FRACTIONS = {
   "½": 1 / 2,
   "⅓": 1 / 3,
@@ -38,7 +40,6 @@ const UNIT_TOKENS = new Set([
   "g", "gr", "gram", "grams", "gramm", "kg", "mg", "kilo", "kilogram", "kilogramm",
   "ml", "cl", "dl", "l", "liter", "litre", "liters", "litres", "milliliter",
   "el", "eetlepel", "eetlepels", "tl", "theelepel", "theelepels", "tsp", "tbsp",
-  "tbs", "tbsps", "teaspoon", "teaspoons", "tablespoon", "tablespoons",
   "esslöffel", "teelöffel", "cup", "cups", "tasse", "tassen", "glas", "gläser",
   "oz", "lb", "lbs", "ounce", "ounces", "pound", "pounds", "pint", "pints",
   "quart", "quarts", "stuk", "stuks", "stukje", "stukjes", "blik", "blikken",
@@ -49,51 +50,31 @@ const UNIT_TOKENS = new Set([
   "bund", "bünde", "prise", "prisen", "scheibe", "scheiben"
 ]);
 
-const MASS_TO_GRAMS = {
-  mg: 0.001,
-  g: 1, gr: 1, gram: 1, grams: 1, gramm: 1,
-  kg: 1000, kilo: 1000, kilogram: 1000, kilogramm: 1000,
-  oz: 28.3495, ounce: 28.3495, ounces: 28.3495,
-  lb: 453.592, lbs: 453.592, pound: 453.592, pounds: 453.592
-};
-
-const VOLUME_TO_ML = {
-  ml: 1, milliliter: 1, millilitre: 1, milliliters: 1, millilitres: 1,
-  cl: 10,
-  dl: 100,
-  l: 1000, liter: 1000, litre: 1000, liters: 1000, litres: 1000,
-  tsp: 5, teaspoon: 5, teaspoons: 5, tl: 5, theelepel: 5, theelepels: 5, teelöffel: 5,
-  tbsp: 15, tbs: 15, tbsps: 15, tablespoon: 15, tablespoons: 15,
-  el: 15, eetlepel: 15, eetlepels: 15, esslöffel: 15,
-  cup: 240, cups: 240, tasse: 240, tassen: 240, glas: 240, gläser: 240,
-  pint: 473, pints: 473, quart: 946, quarts: 946
-};
-
-const GRAM_UNITS = new Set(["g", "gr", "gram", "grams", "gramm"]);
-const KILOGRAM_UNITS = new Set(["kg", "kilo", "kilogram", "kilogramm"]);
-const MILLIGRAM_UNITS = new Set(["mg"]);
-const MILLILITRE_UNITS = new Set(["ml", "milliliter", "millilitre", "milliliters", "millilitres"]);
-const CENTILITRE_UNITS = new Set(["cl"]);
-const DECILITRE_UNITS = new Set(["dl"]);
-const LITRE_UNITS = new Set(["l", "liter", "litre", "liters", "litres"]);
-
 const GENERIC_STAPLES = new Set([
   "zout", "peper", "water", "suiker", "olie", "boter", "room"
 ]);
 
 const PLURAL_SUFFIXES = ["en", "s", "n"];
 
-const KITCHEN_FRACTIONS = [
+const COMMON_FRACTIONS = [
+  [1 / 10, "1/10"],
   [1 / 8, "1/8"],
+  [1 / 6, "1/6"],
+  [1 / 5, "1/5"],
   [1 / 4, "1/4"],
   [1 / 3, "1/3"],
+  [3 / 8, "3/8"],
+  [2 / 5, "2/5"],
   [1 / 2, "1/2"],
+  [3 / 5, "3/5"],
+  [5 / 8, "5/8"],
   [2 / 3, "2/3"],
-  [3 / 4, "3/4"]
+  [3 / 4, "3/4"],
+  [4 / 5, "4/5"],
+  [5 / 6, "5/6"],
+  [7 / 8, "7/8"],
+  [9 / 10, "9/10"]
 ];
-
-const EXACT_FRACTION_TOLERANCE = 0.02;
-const SNAP_FRACTION_TOLERANCE = 0.06;
 
 /** Split a textarea value into clean, non-empty lines. */
 export function splitLines(text) {
@@ -132,17 +113,18 @@ function parseQuantity(text) {
   return Number.isFinite(number) ? number : NaN;
 }
 
-function fractionLabel(value, tolerance) {
+/** Format a numeric quantity using common fractions and the UI locale. */
+function formatQuantity(value) {
+  if (!Number.isFinite(value)) return String(value);
+  if (Math.abs(value) < 1e-9) return "0";
+
   const rounded = Math.round(value * 100) / 100;
   const whole = Math.floor(rounded + 1e-9);
   const fractionPart = rounded - whole;
 
-  if (fractionPart < 1e-9) return null;
-
   let bestLabel = null;
-  let bestDiff = tolerance;
-
-  for (const [fraction, label] of KITCHEN_FRACTIONS) {
+  let bestDiff = 0.02;
+  for (const [fraction, label] of COMMON_FRACTIONS) {
     const diff = Math.abs(fractionPart - fraction);
     if (diff < bestDiff) {
       bestDiff = diff;
@@ -150,110 +132,28 @@ function fractionLabel(value, tolerance) {
     }
   }
 
-  if (!bestLabel) return null;
-  return whole > 0 ? `${whole} ${bestLabel}` : bestLabel;
-}
-
-function isKitchenFraction(value) {
-  if (Math.abs(value - Math.round(value)) < 1e-9) return true;
-  return fractionLabel(value, EXACT_FRACTION_TOLERANCE) !== null;
-}
-
-/** Format a quantity as a rounded whole number or a kitchen-friendly fraction. */
-function formatQuantity(value, style = "fraction") {
-  if (!Number.isFinite(value)) return String(value);
-  if (Math.abs(value) < 1e-9) return "0";
-  if (style === "whole") return String(Math.max(1, Math.round(value)));
-
-  const snapped = fractionLabel(value, SNAP_FRACTION_TOLERANCE);
-  if (snapped) return snapped;
-
-  const rounded = Math.round(value);
-  if (rounded >= 1) return String(rounded);
-  return "1/8";
-}
-
-function leadingUnit(text) {
-  const original = String(text || "");
-  const leading = original.replace(/^\s+/, "");
-  if (!leading) return { token: "", rest: original };
-
-  const lower = leading.toLowerCase();
-  for (const unit of UNIT_TOKENS) {
-    if (!lower.startsWith(unit)) continue;
-    const next = lower.charAt(unit.length);
-    if (next && /[\p{L}\p{N}]/u.test(next)) continue;
-    return { token: leading.slice(0, unit.length), rest: leading.slice(unit.length) };
+  if (bestLabel) {
+    return whole > 0 ? `${whole} ${bestLabel}` : bestLabel;
   }
 
-  return { token: "", rest: original };
+  if (Math.abs(rounded - Math.round(rounded)) < 1e-9) {
+    return String(Math.round(rounded));
+  }
+
+  try {
+    return new Intl.NumberFormat(getLanguageMeta().locale, {
+      maximumFractionDigits: 2,
+      minimumFractionDigits: 0
+    }).format(rounded);
+  } catch {
+    return String(rounded);
+  }
 }
 
-function convertValue(value, unitToken, target) {
-  const lower = unitToken.toLowerCase();
-  if (target === "g" && MASS_TO_GRAMS[lower] !== undefined) {
-    return value * MASS_TO_GRAMS[lower];
-  }
-  if (target === "ml" && VOLUME_TO_ML[lower] !== undefined) {
-    return value * VOLUME_TO_ML[lower];
-  }
-  return value;
-}
-
-function formatUnitQuantity(value, unitToken, units) {
-  if (!unitToken) return { text: formatQuantity(value), unit: "" };
-
-  const lower = unitToken.toLowerCase();
-  const metric = units !== "us";
-
-  if (MASS_TO_GRAMS[lower] !== undefined) {
-    if (KILOGRAM_UNITS.has(lower)) {
-      if (value >= 1 && Math.abs(value - Math.round(value)) < 1e-9) {
-        return { text: String(Math.round(value)), unit: unitToken };
-      }
-      return { text: formatQuantity(value * 1000, "whole"), unit: "g" };
-    }
-
-    if (MILLIGRAM_UNITS.has(lower) || GRAM_UNITS.has(lower)) {
-      return { text: formatQuantity(value, "whole"), unit: unitToken };
-    }
-
-    if (metric) {
-      return { text: formatQuantity(convertValue(value, unitToken, "g"), "whole"), unit: "g" };
-    }
-
-    return { text: formatQuantity(value), unit: unitToken };
-  }
-
-  if (VOLUME_TO_ML[lower] !== undefined) {
-    if (LITRE_UNITS.has(lower)) {
-      if (value >= 1 && Math.abs(value - Math.round(value)) < 1e-9) {
-        return { text: String(Math.round(value)), unit: unitToken };
-      }
-      return { text: formatQuantity(value * 1000, "whole"), unit: "ml" };
-    }
-
-    if (MILLILITRE_UNITS.has(lower) || CENTILITRE_UNITS.has(lower) || DECILITRE_UNITS.has(lower)) {
-      return { text: formatQuantity(convertValue(value, unitToken, "ml"), "whole"), unit: "ml" };
-    }
-
-    if (metric) {
-      if (isKitchenFraction(value)) {
-        return { text: formatQuantity(value), unit: unitToken };
-      }
-      return { text: formatQuantity(convertValue(value, unitToken, "ml"), "whole"), unit: "ml" };
-    }
-
-    return { text: formatQuantity(value), unit: unitToken };
-  }
-
-  return { text: formatQuantity(value), unit: unitToken };
-}
-
-/** Scale one ingredient line by a factor and normalize vague fractions. */
-export function scaleIngredientLine(line, factor, options = {}) {
+/** Scale one ingredient line by a factor. */
+export function scaleIngredientLine(line, factor) {
   const text = String(line || "");
-  if (!Number.isFinite(factor)) return text;
+  if (!Number.isFinite(factor) || factor === 1) return text;
 
   const match = text.match(LEADING_QTY);
   if (!match) return text;
@@ -262,39 +162,15 @@ export function scaleIngredientLine(line, factor, options = {}) {
   const first = parseQuantity(match[2]);
   if (!Number.isFinite(first)) return text;
 
-  const afterQty = text.slice(match[0].length);
-  const { token, rest } = leadingUnit(afterQty);
-  const units = options.units === "us" ? "us" : "metric";
-  let firstResult = formatUnitQuantity(first * factor, token, units);
-  let replacement = firstResult.text;
-
+  let replacement = formatQuantity(first * factor);
   if (match[3]) {
     const second = parseQuantity(match[3]);
     if (Number.isFinite(second)) {
-      let secondResult = formatUnitQuantity(second * factor, token, units);
-
-      if (token && (firstResult.unit !== token || secondResult.unit !== token)) {
-        const target = firstResult.unit !== token ? firstResult.unit : secondResult.unit;
-        firstResult = {
-          text: formatQuantity(convertValue(first * factor, token, target), "whole"),
-          unit: target
-        };
-        secondResult = {
-          text: formatQuantity(convertValue(second * factor, token, target), "whole"),
-          unit: target
-        };
-        replacement = firstResult.text;
-      }
-
-      replacement = `${replacement}–${secondResult.text}`;
+      replacement = `${replacement}–${formatQuantity(second * factor)}`;
     }
   }
 
-  if (token && firstResult.unit && firstResult.unit !== token) {
-    return `${prefix}${replacement} ${firstResult.unit}${rest}`;
-  }
-
-  return `${prefix}${replacement}${afterQty}`;
+  return `${prefix}${replacement}${text.slice(match[0].length)}`;
 }
 
 function stripLeadingQuantityAndUnits(line) {
