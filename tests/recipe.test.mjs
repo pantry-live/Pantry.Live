@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { ingredientName, matchStepIngredients } from "../js/recipe.js";
+import { ingredientName, matchStepIngredients, scaleIngredientLine } from "../js/recipe.js";
 
 test("matches a plural with the light stem rule (ui / uien)", () => {
   const result = matchStepIngredients(["2 uien"], "Snipper de uien.");
@@ -76,4 +76,33 @@ test("uses Unicode-aware words", () => {
 
   assert.equal(result.top, "1 el crème fraîche");
   assert.deepEqual(result.matches, ["1 el crème fraîche"]);
+});
+
+test("metric weights and volumes stay in whole numbers when scaled", () => {
+  assert.equal(scaleIngredientLine("100 g flour", 1.5), "150 g flour");
+  assert.equal(scaleIngredientLine("100 g flour", 1 / 3), "33 g flour");
+  assert.equal(scaleIngredientLine("250 ml milk", 1.5), "375 ml milk");
+  assert.equal(scaleIngredientLine("1.5 kg potatoes", 2), "3 kg potatoes");
+  assert.equal(scaleIngredientLine("0.375 kg potatoes", 1), "375 g potatoes");
+});
+
+test("uncommon fractions become grams or millilitres in metric mode", () => {
+  assert.equal(scaleIngredientLine("3/8 tsp salt", 1), "2 ml salt");
+  assert.equal(scaleIngredientLine("3/8 cup milk", 1), "90 ml milk");
+  assert.equal(scaleIngredientLine("2/12 tsp pepper", 1), "1 ml pepper");
+});
+
+test("common kitchen fractions are preserved in metric mode", () => {
+  assert.equal(scaleIngredientLine("1/2 tsp salt", 1), "1/2 tsp salt");
+  assert.equal(scaleIngredientLine("1/2 tsp salt", 3), "1 1/2 tsp salt");
+});
+
+test("US mode keeps US units and never emits 3/8", () => {
+  assert.equal(scaleIngredientLine("3/8 cup milk", 1, { units: "us" }), "1/3 cup milk");
+  assert.doesNotMatch(scaleIngredientLine("3/8 cup milk", 1, { units: "us" }), /3\/8/);
+  assert.equal(scaleIngredientLine("1/2 cup milk", 1, { units: "us" }), "1/2 cup milk");
+});
+
+test("fraction ranges keep common kitchen labels", () => {
+  assert.equal(scaleIngredientLine("1/2-3/4 tsp salt", 1), "1/2–3/4 tsp salt");
 });

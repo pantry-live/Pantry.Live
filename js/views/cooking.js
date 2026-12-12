@@ -988,6 +988,7 @@ function renderDetail(recipe) {
 
 function renderIngredients(recipe) {
   const factor = state.servings / (Number(recipe.baseServings) || 2);
+  const units = store.getSettings().units;
   const lines = splitLines(recipe.ingredients);
 
   if (!lines.length) {
@@ -995,7 +996,7 @@ function renderIngredients(recipe) {
   }
 
   return lines.map((line) => (
-    `<li>${escapeHtml(scaleIngredientLine(line, factor))}</li>`
+    `<li>${escapeHtml(scaleIngredientLine(line, factor, { units }))}</li>`
   )).join("");
 }
 
@@ -1398,9 +1399,10 @@ function startCooking() {
   setRecipeOpen(true);
 
   const factor = state.servings / (Number(recipe.baseServings) || 2);
+  const units = store.getSettings().units;
   const ingredients = ingredientLines.map((line) => ({
     line,
-    text: scaleIngredientLine(line, factor)
+    text: scaleIngredientLine(line, factor, { units })
   }));
 
   const voiceSupported = isSpeechSupported();

@@ -17,6 +17,7 @@ const ERROR_KEYS = [
   "brainstorm.errorServer",
   "brainstorm.errorNetwork",
   "brainstorm.errorMalformed",
+  "brainstorm.errorOutputTruncated",
   "brainstorm.retryCountdown",
   "brainstorm.retryReady",
   "brainstorm.tryAgain",

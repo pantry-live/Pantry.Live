@@ -168,6 +168,14 @@ test("maps worker errors to client error codes", async (t) => {
       }, 502)
     },
     {
+      name: "output_truncated becomes outputTruncated",
+      code: "outputTruncated",
+      status: 502,
+      response: () => jsonResponse({
+        error: { code: "output_truncated", message: "Truncated" }
+      }, 502)
+    },
+    {
       name: "signin_expired becomes invalidKey",
       code: "invalidKey",
       status: 401,

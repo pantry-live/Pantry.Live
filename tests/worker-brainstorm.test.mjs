@@ -88,8 +88,10 @@ test("a valid recipe reserves, commits once, and returns a normalized recipe plu
 
   const [gemini] = geminiCalls(calls);
   const payload = JSON.parse(gemini.init.body);
-  assert.equal(payload.generationConfig.temperature, undefined);
+  assert.equal(payload.generationConfig.temperature, 0.7);
+  assert.equal(payload.generationConfig.maxOutputTokens, 1200);
   assert.equal(payload.generationConfig.responseMimeType, "application/json");
+  assert.match(gemini.url, /models\/gemini-3\.5-flash-lite:generateContent$/);
 });
 
 test("returned category is preserved and extra fields are dropped", async () => {
@@ -171,6 +173,70 @@ test("a malformed Gemini recipe is rejected without committing or retrying", asy
   assert.equal(quota.state(TEST_EMAIL).committed, 0);
   assert.deepEqual(quota.state(TEST_EMAIL).reservations, {});
   assert.equal(geminiCalls(calls).length, 1);
+});
+
+test("a truncated Gemini response returns output_truncated without committing", async () => {
+  const { env, quota } = createWorkerEnv();
+  const { fetch, calls } = createWorkerFetch({
+    tokenInfo: googleTokenInfoResponse(),
+    gemini: geminiResponse({
+      body: {
+        candidates: [{
+          finishReason: "MAX_TOKENS",
+          content: {
+            parts: [{ text: '{"title":"Test recipe","category":"dinner","ingredients":"200 g pasta' }]
+          }
+        }]
+      }
+    })
+  });
+
+  const response = await withFetch(fetch, () => worker.fetch(workerRequest(), env));
+  const body = await response.json();
+
+  assert.equal(response.status, 502);
+  assert.equal(body.error.code, "output_truncated");
+  assert.equal(quota.state(TEST_EMAIL).committed, 0);
+  assert.deepEqual(quota.state(TEST_EMAIL).reservations, {});
+  assert.equal(geminiCalls(calls).length, 1);
+});
+
+test("a valid recipe is accepted even when finishReason is MAX_TOKENS", async () => {
+  const { env, quota } = createWorkerEnv();
+  const { fetch } = createWorkerFetch({
+    tokenInfo: googleTokenInfoResponse(),
+    gemini: geminiResponse({
+      body: {
+        candidates: [{
+          finishReason: "MAX_TOKENS",
+          content: {
+            parts: [{ text: JSON.stringify(RECIPE) }]
+          }
+        }]
+      }
+    })
+  });
+
+  const response = await withFetch(fetch, () => worker.fetch(workerRequest(), env));
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(body.recipe.title, RECIPE.title);
+  assert.equal(quota.state(TEST_EMAIL).committed, 1);
+});
+
+test("GEMINI_MODEL overrides the default model in the request URL", async () => {
+  const { env } = createWorkerEnv();
+  env.GEMINI_MODEL = "gemini-custom-model";
+  const { fetch, calls } = createWorkerFetch({
+    tokenInfo: googleTokenInfoResponse(),
+    gemini: geminiResponse()
+  });
+
+  const response = await withFetch(fetch, () => worker.fetch(workerRequest(), env));
+
+  assert.equal(response.status, 200);
+  assert.match(geminiCalls(calls)[0].url, /models\/gemini-custom-model:generateContent$/);
 });
 
 test("a recipe missing required fields is rejected without committing", async () => {

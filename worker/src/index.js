@@ -1,8 +1,7 @@
 export { QuotaDurableObject } from "./quota.js";
 
-const GEMINI_MODEL = "gemini-3.5-flash-lite";
-const GEMINI_ENDPOINT =
-  "https://generativelanguage.googleapis.com/v1beta/models/" + GEMINI_MODEL + ":generateContent";
+const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
+const GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models/";
 const DAILY_LIMIT = 20;
 const ATTEMPT_LIMIT = 10;
 const ATTEMPT_WINDOW_SECONDS = 600;
@@ -16,6 +15,13 @@ const REQUIRED_RECIPE_FIELDS = ["title", "ingredients", "steps"];
 const UPSTREAM_TIMEOUT_MS = 10000;
 const MAX_UPSTREAM_ATTEMPTS = 2;
 const RETRY_DELAY_MS = 400;
+const MAX_OUTPUT_TOKENS = 1200;
+const TEMPERATURE = 0.7;
+
+function geminiEndpoint(env) {
+  const model = String(env?.GEMINI_MODEL || "").trim() || DEFAULT_GEMINI_MODEL;
+  return GEMINI_BASE_URL + encodeURIComponent(model) + ":generateContent";
+}
 
 const RESPONSE_SCHEMA = {
   type: "OBJECT",
@@ -176,6 +182,14 @@ function upstreamRateLimitedReply() {
   };
 }
 
+function outputTruncatedReply() {
+  return {
+    status: 502,
+    code: "output_truncated",
+    message: "Recipe output truncated"
+  };
+}
+
 function isRateLimitedResponse(status, text) {
   return status === 429 || String(text || "").includes("RESOURCE_EXHAUSTED");
 }
@@ -189,6 +203,7 @@ function requestAbortedReply() {
 }
 
 async function requestGemini(prompt, env, signal) {
+  const endpoint = geminiEndpoint(env);
   const requestInit = {
     method: "POST",
     headers: {
@@ -198,6 +213,8 @@ async function requestGemini(prompt, env, signal) {
     body: JSON.stringify({
       contents: [{ role: "user", parts: [{ text: prompt }] }],
       generationConfig: {
+        maxOutputTokens: MAX_OUTPUT_TOKENS,
+        temperature: TEMPERATURE,
         responseMimeType: "application/json",
         responseSchema: RESPONSE_SCHEMA
       }
@@ -218,7 +235,7 @@ async function requestGemini(prompt, env, signal) {
     }
 
     try {
-      const response = await fetch(GEMINI_ENDPOINT, {
+      const response = await fetch(endpoint, {
         ...requestInit,
         signal: controller.signal
       });
@@ -233,9 +250,13 @@ async function requestGemini(prompt, env, signal) {
         }
 
         const recipe = parseRecipe(payload);
-        if (!recipe) return { ok: false, ...invalidRecipeReply() };
+        if (recipe) return { ok: true, recipe, candidates: payload.candidates };
 
-        return { ok: true, recipe, candidates: payload.candidates };
+        if (payload?.candidates?.[0]?.finishReason === "MAX_TOKENS") {
+          return { ok: false, ...outputTruncatedReply() };
+        }
+
+        return { ok: false, ...invalidRecipeReply() };
       }
 
       if (attempt < MAX_UPSTREAM_ATTEMPTS && isRetryableStatus(response.status)) {

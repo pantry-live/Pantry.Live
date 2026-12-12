@@ -35,7 +35,8 @@ export const ERROR_ACTIONS = {
   permission: { action: "none", messageKey: "brainstorm.errorPermission" },
   server: { action: "retry", messageKey: "brainstorm.errorServer" },
   network: { action: "retry", messageKey: "brainstorm.errorNetwork" },
-  malformed: { action: "retry", messageKey: "brainstorm.errorMalformed" }
+  malformed: { action: "retry", messageKey: "brainstorm.errorMalformed" },
+  outputTruncated: { action: "retry", messageKey: "brainstorm.errorOutputTruncated" }
 };
 
 export function getErrorAction(code) {
