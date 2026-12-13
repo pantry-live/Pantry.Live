@@ -198,6 +198,7 @@ async function requestGemini(prompt, env, signal, systemInstruction = "") {
   const requestBody = {
     contents: [{ role: "user", parts: [{ text: prompt }] }],
     generationConfig: {
+      thinkingConfig: { thinkingLevel: "minimal" },
       responseMimeType: "application/json",
       responseSchema: RESPONSE_SCHEMA
     }
