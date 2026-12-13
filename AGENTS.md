@@ -10,11 +10,13 @@ exposure. Follow these rules for every change.
 
 ## 1. Privacy Policy Architecture (Do Not Break)
 
-### 1.1 `js/i18n.js` stays UI-only
+### 1.1 i18n strings stay UI-only
 
 - **Never** add full legal or privacy policy text, paragraphs, or disclosures to
-  `js/i18n.js`.
-- `STRINGS` (and the manual/onboarding content it exports) must contain **strictly
+  `js/i18n.js` or any module under `js/i18n/**` (including
+  `js/i18n/strings.*.js`).
+- `STRINGS` (exported from `js/i18n/strings.*.js` through the `js/i18n.js`
+  barrel) and the manual/onboarding content must contain **strictly
   UI labels, short help text, and navigation strings**.
 - The only privacy-related strings allowed are short UI affordances such as:
   `privacy.title`, `privacy.openFullPolicy`, `privacy.backToApp`,
@@ -159,13 +161,13 @@ Before finishing **any** change that touches data flows or legal files:
    `worker/wrangler.toml`).
 3. **Privacy page accessibility** — confirm `privacy.html` has no auth gate and
    still loads via `js/privacy-page.js`.
-4. **Run the test suite** — this repo has no `package.json`; run every test file:
+4. **Run the test suite** — run every test file (or `npm test`):
    ```sh
    for f in tests/*.test.mjs; do node "$f" || exit 1; done
    ```
    All tests in `tests/` must pass, including `tests/i18n-privacy.test.mjs`
-   (which enforces that `js/i18n.js` privacy content stays brief and does not
-   duplicate the full policy).
+   (which enforces that i18n privacy content in `js/i18n.js` / `js/i18n/**`
+   stays brief and does not duplicate the full policy).
 
 Only consider a task complete when all four checks pass.
 

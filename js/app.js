@@ -240,7 +240,6 @@ async function openApp(profile) {
 
 function setBackHandler(handler) {
   backHandler = handler;
-  if (elements.headerBack) elements.headerBack.hidden = !handler;
 }
 
 function updateActiveTab() {

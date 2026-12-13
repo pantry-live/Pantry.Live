@@ -1,0 +1,14 @@
+{
+  "name": "pantry-live",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Static recipe app with optional Google Drive sync and a Cloudflare Worker AI relay.",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "serve": "python3 -m http.server 8002"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

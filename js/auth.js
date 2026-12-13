@@ -12,6 +12,7 @@
 
 const SCOPES = "openid profile https://www.googleapis.com/auth/drive.file";
 const SESSION_KEY = "pantry.session.v1";
+const SIGNIN_TIMEOUT_MS = 90_000;
 
 class AuthError extends Error {
   constructor(message, code = "auth_error") {
@@ -29,13 +30,16 @@ let initializing = null;
 let signInPromise = null;
 let pendingResolve = null;
 let pendingReject = null;
+let signInTimer = null;
 
 export function getConfig() {
-  const config = window.PANTRY_CONFIG || {};
+  const config = globalThis.window?.PANTRY_CONFIG || {};
   return {
     googleClientId: String(config.googleClientId || "").trim(),
     driveFolderName: String(config.driveFolderName || "Pantry App").trim() || "Pantry App",
-    driveFileName: String(config.driveFileName || "pantry-data.json").trim() || "pantry-data.json"
+    driveFileName: String(config.driveFileName || "pantry-data.json").trim() || "pantry-data.json",
+    workerUrl: String(config.workerUrl || "https://pantry-live-proxy.pantry-live.workers.dev").trim()
+      || "https://pantry-live-proxy.pantry-live.workers.dev"
   };
 }
 
@@ -64,13 +68,22 @@ function waitForGoogle(timeoutMs = 12000) {
   });
 }
 
+function clearSignInTimer() {
+  if (signInTimer) {
+    clearTimeout(signInTimer);
+    signInTimer = null;
+  }
+}
+
 function rejectPending(error) {
+  clearSignInTimer();
   if (pendingReject) pendingReject(error);
   pendingResolve = null;
   pendingReject = null;
 }
 
 function resolvePending(value) {
+  clearSignInTimer();
   if (pendingResolve) pendingResolve(value);
   pendingResolve = null;
   pendingReject = null;
@@ -214,6 +227,10 @@ export async function signIn() {
   signInPromise = new Promise((resolve, reject) => {
     pendingResolve = resolve;
     pendingReject = reject;
+
+    signInTimer = setTimeout(() => {
+      rejectPending(new AuthError("Sign-in timed out.", "auth_timeout"));
+    }, SIGNIN_TIMEOUT_MS);
 
     try {
       // An empty prompt avoids asking for the same consent twice.

@@ -67,13 +67,19 @@ export async function renderAiSignIn(container) {
   if (!hasValidConfig()) return false;
 
   if (!initPromise) {
-    initPromise = waitForGis().then(() => {
-      window.google.accounts.id.initialize({
-        client_id: getConfig().googleClientId,
-        callback: handleCredential,
-        auto_select: false
+    initPromise = waitForGis()
+      .then(() => {
+        window.google.accounts.id.initialize({
+          client_id: getConfig().googleClientId,
+          callback: handleCredential,
+          auto_select: false
+        });
+      })
+      .catch((error) => {
+        // Do not cache a failed initialization; allow a later retry.
+        initPromise = null;
+        throw error;
       });
-    });
   }
   await initPromise;
 

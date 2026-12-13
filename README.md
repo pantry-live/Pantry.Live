@@ -20,7 +20,7 @@ The interface is available in **Dutch, English, and German**. On first start, Pa
 - Screen Wake Lock while a recipe is open (when supported).
 - Automatic light and dark theme.
 - Brainstorm: answer a few questions, then either use built-in AI to generate a recipe, or copy a prompt into the AI chat of your choice and paste the reply back.
-- Built-in AI in Brainstorm: sign in with Google and the request goes through the Pantry Worker to Gemini. Each tester is limited to 5 requests per day.
+- Built-in AI in Brainstorm: sign in with Google and the request goes through the Pantry Worker to Gemini. Each tester is limited to 20 requests per day.
 - Shopping tab: a translated placeholder for now.
 
 ## Requirements
@@ -44,10 +44,16 @@ Open <http://localhost:8002>.
 
 ## Tests
 
-Run the store bulk-save check with:
+Run the full suite with Node's test runner:
 
 ```sh
-node tests/store.test.mjs
+npm test
+```
+
+Or run every test file directly:
+
+```sh
+for f in tests/*.test.mjs; do node "$f" || exit 1; done
 ```
 
 ## Configuration
@@ -58,9 +64,12 @@ Edit `config.js` in the repository root:
 window.PANTRY_CONFIG = {
   googleClientId: "YOUR_GOOGLE_CLIENT_ID.apps.googleusercontent.com",
   driveFolderName: "Pantry App",
-  driveFileName: "pantry-data.json"
+  driveFileName: "pantry-data.json",
+  workerUrl: "https://pantry-live-proxy.pantry-live.workers.dev"
 };
 ```
+
+If you change `workerUrl`, update `connect-src` in `index.html` to match.
 
 The OAuth client must be a **Web application** client. Add the Pages origin and `http://localhost:8002` as authorized JavaScript origins. See the comments in `config.js` for the exact setup.
 
@@ -82,6 +91,15 @@ There is no refresh token. The only backend is the optional built-in AI Worker. 
 7. Open the Pages URL.
 
 No build or CI step is needed.
+
+### Cloudflare Pages (recommended for security headers)
+
+GitHub Pages cannot send HTTP response headers, so the app cannot deliver
+`frame-ancestors`, `X-Frame-Options`, or `Strict-Transport-Security` there.
+Cloudflare Pages serves the same static files and reads the `_headers` file in
+the repository root to add those headers. Connect the repository to Cloudflare
+Pages, point the domain at it, and keep the same OAuth origins. The full CSP
+still lives in the `<meta>` tags, so local development is unchanged.
 
 ## How data is stored
 
@@ -136,7 +154,7 @@ Recipes are text only: title, category, subcategory, ingredients, and steps. The
 - **Cooking mode:** shows ingredients first, then steps. Tap the stage or use the Next button. Arrow keys work too. Voice recognition starts only when the microphone button is tapped. English commands: "next", "continue", "forward", "done". Dutch commands: "volgende", "verder", "ga door", "klaar".
 - **Brainstorm with built-in AI:** answer the questions, sign in with Google if needed, and the recipe is generated for you. Review the result before saving.
 - **Brainstorm with your own AI chat:** answer the questions, copy the generated prompt into the AI chat of your choice, paste the reply back, review the preview, and save it.
-- **Language:** Dutch, English, and German strings live in `js/i18n.js`. Default categories swap with the interface language if they have not been customised.
+- **Language:** Dutch, English, and German strings live in `js/i18n/strings.*.js` and are re-exported by `js/i18n.js`. Default categories swap with the interface language if they have not been customised.
 
 ## Plain-text recipe format
 

@@ -1,0 +1,25 @@
+# Cloudflare Pages response headers.
+#
+# GitHub Pages ignores this file. On Cloudflare Pages it adds the security
+# headers that browsers cannot receive through <meta http-equiv> (notably
+# frame-ancestors, HSTS, and X-Frame-Options).
+#
+# The full Content-Security-Policy stays in index.html and privacy.html as a
+# <meta> tag so it also applies during local development (python http.server
+# does not read this file). The header below is intentionally minimal: it only
+# adds frame-ancestors, which <meta> cannot set, and is combined with the meta
+# policy by the browser.
+
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Content-Security-Policy: frame-ancestors 'none'
+  Referrer-Policy: strict-origin-when-cross-origin
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  Permissions-Policy: camera=(), geolocation=(), payment=(), usb=(), microphone=(self)
+  # same-origin-allow-popups keeps the Google Sign-In popup able to talk back.
+  Cross-Origin-Opener-Policy: same-origin-allow-popups
+  Cross-Origin-Resource-Policy: same-origin
+
+/manifest.webmanifest
+  Content-Type: application/manifest+json

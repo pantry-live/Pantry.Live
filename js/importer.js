@@ -6,7 +6,7 @@
  * Duplicate titles are imported as copies, with "(copy)" added.
  */
 
-import { readZip } from "./unzip.js";
+import { MAX_ARCHIVE_BYTES, readZip } from "./unzip.js";
 import { KEYWORD_RULES } from "./keywords.js";
 import { migrateCategory, migrateSubcategory, t } from "./i18n.js";
 import * as store from "./store.js";
@@ -132,6 +132,8 @@ function isZip(file, buffer) {
  * @returns {Promise<{ imported: number, skipped: number }>}
  */
 export async function importFile(file) {
+  if (Number(file.size) > MAX_ARCHIVE_BYTES) throw new Error("file-too-large");
+
   const buffer = await file.arrayBuffer();
   const entries = isZip(file, buffer)
     ? await readZip(buffer)

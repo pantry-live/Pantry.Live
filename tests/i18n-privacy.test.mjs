@@ -1,7 +1,25 @@
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { getManual, setLanguage, t } from "../js/i18n.js";
+
+const i18nDir = fileURLToPath(new URL("../js/i18n", import.meta.url));
+const i18nBarrel = fileURLToPath(new URL("../js/i18n.js", import.meta.url));
+
+function i18nSources() {
+  const files = [i18nBarrel];
+
+  for (const entry of readdirSync(i18nDir, { withFileTypes: true })) {
+    if (entry.isFile() && entry.name.endsWith(".js")) {
+      files.push(join(i18nDir, entry.name));
+    }
+  }
+
+  return files;
+}
 
 const PRIVACY_KEYS = [
   "privacy.title",
@@ -36,3 +54,21 @@ for (const language of ["nl", "en", "de"]) {
     assert.ok(body.length < 600, "manual privacy body duplicates the full policy");
   });
 }
+
+test("i18n modules contain no full legal policy text", () => {
+  const forbidden = [
+    /class="legal-doc"/i,
+    /Effective Date/i,
+    /Data Controller/i,
+    /Google API Services User Data Policy/i,
+    /Limited Use/i
+  ];
+
+  for (const file of i18nSources()) {
+    const source = readFileSync(file, "utf8");
+
+    for (const pattern of forbidden) {
+      assert.doesNotMatch(source, pattern, `${file} contains full legal policy text`);
+    }
+  }
+});

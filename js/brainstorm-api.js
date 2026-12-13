@@ -6,10 +6,10 @@
  */
 
 import { getAiIdToken } from "./ai-auth.js";
+import { getConfig } from "./auth.js";
 import { buildRecipePrompt } from "./brainstorm-prompt.js";
 import * as store from "./store.js";
 
-const WORKER_URL = "https://pantry-live-proxy.pantry-live.workers.dev";
 const REQUEST_TIMEOUT_MS = 30000;
 const RECIPE_FIELDS = ["title", "category", "ingredients", "steps"];
 const REQUIRED_RECIPE_FIELDS = ["title", "ingredients", "steps"];
@@ -160,7 +160,7 @@ export async function generateRecipe(answers, categories, { signal } = {}) {
   }
 
   try {
-    const response = await fetch(WORKER_URL, {
+    const response = await fetch(getConfig().workerUrl, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
