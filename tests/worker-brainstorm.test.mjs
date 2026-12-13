@@ -42,6 +42,25 @@ function recipeResponse(recipe = RECIPE) {
   });
 }
 
+const ARRAY_RECIPE = {
+  title: "Array recipe",
+  category: "dinner",
+  ingredients: ["200 g pasta", "1 tbsp olive oil"],
+  steps: ["Boil the pasta.", "Toss with oil."]
+};
+
+function arrayRecipeResponse(recipe = ARRAY_RECIPE) {
+  return geminiResponse({
+    body: {
+      candidates: [{
+        content: {
+          parts: [{ text: JSON.stringify(recipe) }]
+        }
+      }]
+    }
+  });
+}
+
 async function quotaFetch(stub, operation, body) {
   const response = await stub.fetch(`https://quota.internal/${operation}`, {
     method: "POST",
@@ -90,6 +109,89 @@ test("a valid recipe reserves, commits once, and returns a normalized recipe plu
   const payload = JSON.parse(gemini.init.body);
   assert.equal(payload.generationConfig.temperature, undefined);
   assert.equal(payload.generationConfig.responseMimeType, "application/json");
+  assert.equal(payload.generationConfig.responseSchema.properties.ingredients.type, "ARRAY");
+  assert.equal(payload.generationConfig.responseSchema.properties.steps.type, "ARRAY");
+});
+
+test("array-shaped Gemini fields are normalized to newline-separated strings", async () => {
+  const { env, quota } = createWorkerEnv();
+  const { fetch } = createWorkerFetch({
+    tokenInfo: googleTokenInfoResponse(),
+    gemini: arrayRecipeResponse()
+  });
+
+  const response = await withFetch(fetch, () => worker.fetch(workerRequest(), env));
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(body.recipe, {
+    title: "Array recipe",
+    category: "dinner",
+    ingredients: "200 g pasta\n1 tbsp olive oil",
+    steps: "Boil the pasta.\nToss with oil."
+  });
+  assert.equal(quota.state(TEST_EMAIL).committed, 1);
+});
+
+test("systemInstruction is forwarded separately from the user prompt", async () => {
+  const { env, quota } = createWorkerEnv();
+  let payload;
+  const { fetch } = createWorkerFetch({
+    tokenInfo: googleTokenInfoResponse(),
+    gemini: (init) => {
+      payload = JSON.parse(init.body);
+      return geminiResponse();
+    }
+  });
+
+  const response = await withFetch(fetch, () => worker.fetch(workerRequest({
+    systemInstruction: "Static culinary rules.",
+    prompt: "Dynamic wizard values."
+  }), env));
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(payload.systemInstruction, { parts: [{ text: "Static culinary rules." }] });
+  assert.deepEqual(payload.contents, [{ role: "user", parts: [{ text: "Dynamic wizard values." }] }]);
+  assert.equal(quota.state(TEST_EMAIL).committed, 1);
+});
+
+test("legacy prompt-only requests remain compatible", async () => {
+  const { env, quota } = createWorkerEnv();
+  let payload;
+  const { fetch } = createWorkerFetch({
+    tokenInfo: googleTokenInfoResponse(),
+    gemini: (init) => {
+      payload = JSON.parse(init.body);
+      return geminiResponse();
+    }
+  });
+
+  const response = await withFetch(fetch, () => worker.fetch(workerRequest({
+    prompt: "Legacy full prompt."
+  }), env));
+
+  assert.equal(response.status, 200);
+  assert.equal(payload.systemInstruction, undefined);
+  assert.equal(payload.contents[0].parts[0].text, "Legacy full prompt.");
+  assert.equal(quota.state(TEST_EMAIL).committed, 1);
+});
+
+test("a systemInstruction plus prompt over the shared limit is rejected before quota", async () => {
+  const { env, quota } = createWorkerEnv();
+  const { fetch, calls } = createWorkerFetch({
+    tokenInfo: googleTokenInfoResponse()
+  });
+
+  const response = await withFetch(fetch, () => worker.fetch(workerRequest({
+    systemInstruction: "s".repeat(4000),
+    prompt: "p".repeat(3001)
+  }), env));
+  const body = await response.json();
+
+  assert.equal(response.status, 413);
+  assert.equal(body.error.code, "request_too_long");
+  assert.equal(quota.state(TEST_EMAIL), null);
+  assert.equal(geminiCalls(calls).length, 0);
 });
 
 test("returned category is preserved and extra fields are dropped", async () => {

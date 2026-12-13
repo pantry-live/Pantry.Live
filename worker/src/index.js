@@ -22,8 +22,8 @@ const RESPONSE_SCHEMA = {
   properties: {
     title: { type: "STRING" },
     category: { type: "STRING" },
-    ingredients: { type: "STRING" },
-    steps: { type: "STRING" }
+    ingredients: { type: "ARRAY", items: { type: "STRING" } },
+    steps: { type: "ARRAY", items: { type: "STRING" } }
   },
   required: ["title", "category", "ingredients", "steps"],
   propertyOrdering: RECIPE_FIELDS
@@ -118,11 +118,17 @@ function extractResponseText(payload) {
 function normalizeRecipe(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
 
-  const read = (field) => (
-    typeof value[field] === "string"
-      ? value[field].replace(/\r\n?/g, "\n").trim()
-      : ""
-  );
+  const read = (field) => {
+    const raw = value[field];
+    if (Array.isArray(raw)) {
+      return raw
+        .filter((item) => typeof item === "string")
+        .map((item) => item.replace(/\r\n?/g, "\n").trim())
+        .filter(Boolean)
+        .join("\n");
+    }
+    return typeof raw === "string" ? raw.replace(/\r\n?/g, "\n").trim() : "";
+  };
 
   const recipe = {
     title: read("title"),
@@ -188,20 +194,26 @@ function requestAbortedReply() {
   };
 }
 
-async function requestGemini(prompt, env, signal) {
+async function requestGemini(prompt, env, signal, systemInstruction = "") {
+  const requestBody = {
+    contents: [{ role: "user", parts: [{ text: prompt }] }],
+    generationConfig: {
+      responseMimeType: "application/json",
+      responseSchema: RESPONSE_SCHEMA
+    }
+  };
+
+  if (systemInstruction) {
+    requestBody.systemInstruction = { parts: [{ text: systemInstruction }] };
+  }
+
   const requestInit = {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       "x-goog-api-key": env.GEMINI_API_KEY
     },
-    body: JSON.stringify({
-      contents: [{ role: "user", parts: [{ text: prompt }] }],
-      generationConfig: {
-        responseMimeType: "application/json",
-        responseSchema: RESPONSE_SCHEMA
-      }
-    })
+    body: JSON.stringify(requestBody)
   };
 
   for (let attempt = 1; attempt <= MAX_UPSTREAM_ATTEMPTS; attempt += 1) {
@@ -342,11 +354,18 @@ export default {
     } catch {
       return jsonError(request, 400, "bad_request", "Bad request");
     }
+    const rawSystemInstruction = body?.systemInstruction;
+    if (rawSystemInstruction !== undefined && typeof rawSystemInstruction !== "string") {
+      return jsonError(request, 400, "bad_request", "Bad request");
+    }
+    const systemInstruction = typeof rawSystemInstruction === "string"
+      ? rawSystemInstruction.trim()
+      : "";
     const prompt = typeof body?.prompt === "string" ? body.prompt.trim() : "";
     if (!prompt) {
       return jsonError(request, 400, "bad_request", "Bad request");
     }
-    if (prompt.length > MAX_PROMPT_CHARS) {
+    if (systemInstruction.length + prompt.length > MAX_PROMPT_CHARS) {
       return jsonError(request, 413, "request_too_long", "Request too long");
     }
 
@@ -419,7 +438,7 @@ export default {
     request.signal?.addEventListener("abort", onAbort, { once: true });
 
     try {
-      const result = await requestGemini(prompt, env, request.signal);
+      const result = await requestGemini(prompt, env, request.signal, systemInstruction);
 
       if (!result.ok) {
         await release();

@@ -238,6 +238,7 @@ export function createWorkerEnv({
 export function workerRequest({
   token = "test-id-token",
   prompt = "Create a quick pasta recipe.",
+  systemInstruction,
   ip = "203.0.113.10",
   origin = "https://pantrycooking.app",
   signal
@@ -250,10 +251,13 @@ export function workerRequest({
 
   if (token) headers.Authorization = `Bearer ${token}`;
 
+  const body = { prompt };
+  if (systemInstruction !== undefined) body.systemInstruction = systemInstruction;
+
   return new Request("https://pantry-live-proxy.test/", {
     method: "POST",
     headers,
-    body: JSON.stringify({ prompt }),
+    body: JSON.stringify(body),
     signal
   });
 }
