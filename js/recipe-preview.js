@@ -9,8 +9,12 @@ import { t } from "./i18n.js";
 import { escapeHtml } from "./ui.js";
 
 export function recipeLines(value) {
-  return String(value || "")
-    .split("\n")
+  const lines = Array.isArray(value)
+    ? value.filter((item) => typeof item === "string")
+    : [value];
+
+  return lines
+    .flatMap((line) => String(line || "").split("\n"))
     .map((line) => line.trim())
     .filter(Boolean);
 }

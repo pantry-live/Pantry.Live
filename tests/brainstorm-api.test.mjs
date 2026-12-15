@@ -52,7 +52,72 @@ test("a valid recipe is parsed from the worker response", async () => {
   assert.equal(headers.get("Content-Type"), "application/json");
 
   const body = JSON.parse(calls[0].init.body);
+  assert.match(body.systemInstruction, /expert culinary assistant/i);
+  assert.match(body.prompt, /^Mode: New Recipe$/m);
   assert.match(body.prompt, /quick pasta dinner/);
+  assert.doesNotMatch(body.prompt, /^Title:|^Ingredients:|^Steps:/m);
+});
+
+test("array-shaped worker recipe fields are normalized to newline strings", async () => {
+  await signInAi();
+  const payload = {
+    recipe: {
+      title: "Array Pasta",
+      category: "dinner",
+      ingredients: ["200 g pasta\r\n", "", " 1 tbsp olive oil "],
+      steps: ["Boil the pasta.\r\n", "Toss with oil."]
+    }
+  };
+  const { fetch } = createClientFetch(() => jsonResponse(payload));
+
+  const recipe = await withFetch(fetch, () => generateRecipe(ANSWERS, CATEGORIES));
+
+  assert.deepEqual(recipe, {
+    title: "Array Pasta",
+    category: "dinner",
+    ingredients: "200 g pasta\n1 tbsp olive oil",
+    steps: "Boil the pasta.\nToss with oil."
+  });
+});
+
+test("array-shaped legacy candidate fields are normalized to newline strings", async () => {
+  await signInAi();
+  const payload = {
+    candidates: [{
+      content: {
+        parts: [{
+          text: JSON.stringify({
+            ...RECIPE,
+            ingredients: ["200 g pasta", "1 tbsp olive oil"],
+            steps: ["Boil the pasta.", "Toss with oil."]
+          })
+        }]
+      }
+    }]
+  };
+  const { fetch } = createClientFetch(() => jsonResponse(payload));
+
+  const recipe = await withFetch(fetch, () => generateRecipe(ANSWERS, CATEGORIES));
+
+  assert.equal(recipe.ingredients, "200 g pasta\n1 tbsp olive oil");
+  assert.equal(recipe.steps, "Boil the pasta.\nToss with oil.");
+});
+
+test("pantry requests send the pantry in the dynamic user prompt", async () => {
+  await signInAi();
+  const { fetch, calls } = createClientFetch(() => jsonResponse({ recipe: RECIPE }));
+
+  await withFetch(fetch, () => generateRecipe({
+    ...ANSWERS,
+    source: "pantry",
+    pantry: "pasta, tomatoes"
+  }, CATEGORIES));
+
+  const body = JSON.parse(calls[0].init.body);
+  assert.match(body.systemInstruction, /Existing Ingredients/);
+  assert.match(body.prompt, /^Mode: Existing Ingredients$/m);
+  assert.match(body.prompt, /^Pantry: pasta, tomatoes$/m);
+  assert.doesNotMatch(body.prompt, /^Cravings:/m);
 });
 
 test("the worker's validated recipe is preferred over legacy candidates", async () => {

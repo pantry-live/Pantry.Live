@@ -39,6 +39,7 @@ approval. Treat every irreversible action as a decision for the user.
 | Skill | Load it when you are… |
 | --- | --- |
 | `task-workflow` | planning or starting any task |
+| `karpathy-coding-guidelines` | writing, reviewing, or refactoring code with small, verifiable changes |
 | `sdlc-guardrails` | implementing or reviewing a change |
 | `privacy-compliance` | touching storage, auth, Drive, AI, analytics, hosting, controller details, monetization, or legal files |
 | `security-review` | touching rendering, CSP, OAuth, tokens, the Worker, imports/ZIP, or external endpoints |

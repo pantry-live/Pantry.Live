@@ -7,7 +7,7 @@
 
 import { getAiIdToken } from "./ai-auth.js";
 import { getConfig } from "./auth.js";
-import { buildRecipePrompt } from "./brainstorm-prompt.js";
+import { buildBuiltInPrompt } from "./brainstorm-prompt.js";
 import * as store from "./store.js";
 
 const REQUEST_TIMEOUT_MS = 30000;
@@ -104,14 +104,24 @@ function extractResponseText(payload) {
     .trim();
 }
 
+function readRecipeText(value) {
+  if (Array.isArray(value)) {
+    return value
+      .filter((item) => typeof item === "string")
+      .map((item) => item.replace(/\r\n?/g, "\n").trim())
+      .filter(Boolean)
+      .join("\n");
+  }
+
+  return typeof value === "string" ? value.replace(/\r\n?/g, "\n").trim() : "";
+}
+
 function normalizeRecipe(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
 
   const recipe = {};
   for (const field of RECIPE_FIELDS) {
-    recipe[field] = typeof value[field] === "string"
-      ? value[field].replace(/\r\n?/g, "\n").trim()
-      : "";
+    recipe[field] = readRecipeText(value[field]);
   }
 
   for (const field of REQUIRED_RECIPE_FIELDS) {
@@ -160,6 +170,12 @@ export async function generateRecipe(answers, categories, { signal } = {}) {
   }
 
   try {
+    const { systemInstruction, userPrompt } = buildBuiltInPrompt(
+      answers,
+      store.getSettings().units,
+      store.getSettings().language
+    );
+
     const response = await fetch(getConfig().workerUrl, {
       method: "POST",
       headers: {
@@ -167,7 +183,8 @@ export async function generateRecipe(answers, categories, { signal } = {}) {
         "Authorization": "Bearer " + token
       },
       body: JSON.stringify({
-        prompt: buildRecipePrompt(answers, categories, store.getSettings().units, store.getSettings().language)
+        systemInstruction,
+        prompt: userPrompt
       }),
       signal: controller.signal
     });

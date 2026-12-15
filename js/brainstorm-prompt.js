@@ -7,7 +7,7 @@
  * so generated recipes stay classifiable in the app.
  */
 
-import { getLanguageMeta, t } from "./i18n.js";
+import { getLanguageMeta, resolveRecipeCategory, t } from "./i18n.js";
 
 function optionLabel(prefix, value) {
   const key = String(value || "");
@@ -42,12 +42,29 @@ export function unitsInstruction(units) {
     : "Use metric units only (g, kg, ml, l, °C). Do not add imperial or US equivalents.";
 }
 
+const BUILT_IN_SYSTEM_INSTRUCTION = [
+  "You are an expert culinary assistant for Pantry.",
+  "Create exactly one complete, appetizing recipe for exactly 2 servings.",
+  "Follow the Mode in the user message:",
+  "- New Recipe: build a complete recipe from scratch; do not assume any ingredients are already available.",
+  "- Existing Ingredients: treat the Pantry list as a starting point, not a complete or exhaustive list; add standard household staples and any other ingredients needed for a complete dish; omit unused pantry items and any item that conflicts with diet or allergies.",
+  "Strictly respect the dietary restrictions and allergies; they override all other preferences.",
+  "Prefer common, widely available ingredients and practical methods for a normal home kitchen.",
+  "Use clear ingredient quantities and clear, chronological steps.",
+  "List every ingredient needed for the finished recipe as one flat list, one ingredient per entry; do not add grouping headers or section labels.",
+  "The category must match the chosen meal type.",
+  "Respect the maximum time in the user message.",
+  "Use the unit system specified in the user message.",
+  "Write the recipe content in the language specified in the user message.",
+  "Do not include metadata, difficulty, chef's tips, substitutions sections, or commentary.",
+  "Return only valid JSON matching the provided schema, with ingredients and steps as arrays of strings."
+].join("\n");
+
 function outputSection(languageName, units) {
   return [
     "Output format:",
-    "Return the recipe in chat using exactly this plain-text layout.",
-    "Do not use code fences, JSON, HTML, markdown tables, or extra commentary.",
-    "Use the English field labels exactly as shown, and replace the dots with the recipe content.",
+    "Return only the recipe using this plain-text layout. No code fences, JSON, HTML, markdown, or commentary.",
+    "Use these English labels exactly as shown, replacing the dots with recipe content.",
     "",
     "Title: ...",
     "",
@@ -60,70 +77,73 @@ function outputSection(languageName, units) {
     "...",
     "",
     `Write all recipe content in ${languageName}.`,
-    "The meal type determines the category, so the Category must match the chosen meal type.",
-    "One ingredient per line. Put the quantity first on every line.",
-    "One step per line. Do not add step numbers.",
-    "The ingredients list must be one flat list of every ingredient needed for the finished recipe, with no grouping headers or section labels.",
+    "Category must match the chosen meal type.",
+    "One flat ingredient list: every ingredient needed, one per line, quantity first, no group headers.",
+    "One step per line, no step numbers.",
     unitsInstruction(units)
   ].join("\n");
 }
 
-function outputContract(languageName, units) {
-  return [
-    "Output contract:",
-    "- Create exactly one recipe for exactly 2 servings.",
-    `- Write every field entirely in ${languageName}.`,
-    "- Return strict JSON only. No markdown fences, no commentary, no HTML, and no extra fields.",
-    "- Use exactly these four string fields:",
-    "{",
-    '  "title": "Recipe title",',
-    '  "category": "The meal type chosen above",',
-    '  "ingredients": "One ingredient per line. Put the quantity first on every line.",',
-    '  "steps": "One step per line. Do not add step numbers."',
-    "}",
-    "- Every field must be a non-empty string. Use \\n between lines inside ingredients and steps.",
-    "- The meal type determines the category, so the category must match the chosen meal type.",
-    '- The "ingredients" field must be one flat list of every ingredient needed for the finished recipe, one per line, quantity first, with no grouping headers or section labels.',
-    `- ${unitsInstruction(units)}`,
-    '- The "steps" field must contain clear chronological steps, one per line, without leading numbers because the app renders them as an ordered list.'
-  ].join("\n");
-}
-
-function buildPrompt(answers = {}, units = "metric", language = "en", output) {
+/**
+ * Build the built-in AI request. The system instruction is static so it can be
+ * cached; all wizard-specific values live in the user prompt.
+ */
+export function buildBuiltInPrompt(answers = {}, units = "metric", language = "en") {
   const isPantry = answers.source === "pantry";
   const languageName = getLanguageMeta(language).nativeName;
-  const shared = output(languageName, units);
+  const continent = optionLabel("continent", answers.continent || "any");
+  const country = countryLabel(answers.country);
+  const category = resolveRecipeCategory(answers.mealType);
+
+  const userPrompt = [
+    `Mode: ${isPantry ? "Existing Ingredients" : "New Recipe"}`,
+    isPantry
+      ? `Pantry: ${String(answers.pantry || "").trim()}`
+      : `Cravings: ${String(answers.craving || "").trim()}`,
+    `Diet/Allergies: ${restrictionsText(answers)}`,
+    `Meal type: ${optionLabel("meal", answers.mealType)}`,
+    `Category: ${category}`,
+    `Max time: ${optionLabel("time", answers.maxTime || "any")}`,
+    `Cuisine: ${country} (${continent})`,
+    `Language: ${languageName}`,
+    `Units: ${unitsInstruction(units)}`
+  ].join("\n");
+
+  return {
+    systemInstruction: BUILT_IN_SYSTEM_INSTRUCTION,
+    userPrompt
+  };
+}
+
+function buildOwnPrompt(answers = {}, units = "metric", language = "en") {
+  const isPantry = answers.source === "pantry";
+  const languageName = getLanguageMeta(language).nativeName;
+  const shared = outputSection(languageName, units);
   const mealType = optionLabel("meal", answers.mealType);
+  const cuisine = `${countryLabel(answers.country)} (${optionLabel("continent", answers.continent || "any")})`;
 
   if (isPantry) {
     const inventory = String(answers.pantry || "").trim();
 
     return [
-      "You are an inventive home-economics chef specializing in pantry-clearing cooking. Create one cohesive, appetizing recipe for 2 servings using the user's available ingredients, plus standard household staples and any other ingredients needed to complete the dish.",
+      "You are an inventive home-economics chef specializing in pantry-clearing cooking. Create one cohesive, appetizing recipe using the user's available ingredients.",
       "",
       "Respect every answer below. Do not ignore or contradict any of them:",
       "- Starting point: Use what I have at home",
-      `- Available inventory (a starting point, not a complete or exhaustive ingredient list): ${inventory}`,
+      `- Available inventory (a starting point, not a complete or exhaustive list): ${inventory}`,
       `- Dietary restrictions and preferences: ${restrictionsText(answers)}`,
       `- Meal type: ${mealType}`,
       `- Maximum time: ${optionLabel("time", answers.maxTime || "any")}`,
-      `- Cuisine style — continent: ${optionLabel("continent", answers.continent || "any")}`,
-      `- Cuisine style — country: ${countryLabel(answers.country)}`,
+      `- Cuisine: ${cuisine}`,
       "",
-      "Recipe quality guidelines:",
-      "1. Create exactly one recipe for exactly 2 servings.",
-      "2. The listed inventory is a starting point, not a complete ingredient list and not a restriction on what may be added.",
-      "3. Use as many listed inventory items as make sense.",
-      "4. Add every other ingredient needed for a complete dish, including standard household staples such as oil, salt, pepper, water, flour, stock, spices, and common complementary ingredients.",
-      "5. Prefer common, widely available ingredients.",
-      "6. Do not return a recipe made only from the inventory unless those items already form a complete dish.",
-      '7. The "Ingredients:" list must list every ingredient needed for the finished recipe, not only the inventory items.',
-      "8. Do not list inventory items that are not used.",
-      "9. If an inventory item conflicts with a dietary restriction or allergy, omit it and do not add it.",
-      "10. Keep the recipe practical for a standard home kitchen and a normal home cook.",
-      "11. If a core ingredient is missing, choose a sensible common substitution directly in the ingredient list and steps rather than adding a separate substitutions section.",
-      "12. Use clear ingredient quantities. " + unitsInstruction(units),
-      "13. Write clear, chronological steps.",
+      "Recipe rules:",
+      "- Create exactly one complete recipe for exactly 2 servings; use as many inventory items as make sense and omit unused items.",
+      "- Add standard staples and every other ingredient needed for a complete dish, such as oil, salt, pepper, water, flour, stock, and spices.",
+      "- Do not return a recipe made only from the inventory unless those items already form a complete dish.",
+      "- Omit any inventory item that conflicts with a dietary restriction or allergy.",
+      "- Prefer common, widely available ingredients and keep the recipe practical for a normal home kitchen.",
+      "- If a core ingredient is missing, choose a sensible common substitution directly in the ingredients and steps.",
+      "- Use clear ingredient quantities and clear, chronological steps.",
       "",
       'Do not include separate "Ingredients Used from Inventory", "Standard Staples Added", or "Substitution Alternatives" sections.',
       "",
@@ -134,26 +154,23 @@ function buildPrompt(answers = {}, units = "metric", language = "en", output) {
   const craving = String(answers.craving || "").trim();
 
   return [
-    "You are an executive chef and culinary nutrition expert. Create one custom, creative, and delicious recipe for 2 servings, tailored precisely to the user's inputs and preferences.",
+    "You are an executive chef and culinary nutrition expert. Create one custom, creative, and delicious recipe tailored precisely to the user's inputs.",
     "",
     "Respect every answer below. Do not ignore or contradict any of them:",
     `- Cravings: ${craving}`,
     `- Dietary restrictions and allergies: ${restrictionsText(answers)}`,
     `- Meal type: ${mealType}`,
     `- Maximum time: ${optionLabel("time", answers.maxTime || "any")}`,
-    `- Cuisine style — continent: ${optionLabel("continent", answers.continent || "any")}`,
-    `- Cuisine style — country: ${countryLabel(answers.country)}`,
+    `- Cuisine: ${cuisine}`,
     "",
-    "Recipe quality guidelines:",
-    "1. Create exactly one recipe for exactly 2 servings.",
-    "2. Strictly respect the dietary restrictions and allergies above.",
-    "3. Build a complete recipe from scratch. Do not assume any ingredients are already available.",
-    "4. Keep the recipe practical for a standard home kitchen and a normal home cook.",
-    "5. Keep the total recipe within the maximum time.",
-    "6. Use clear ingredient quantities. " + unitsInstruction(units),
-    "7. Write clear, chronological steps.",
-    "",
-    "Do not include a metadata block, difficulty, chef's tip, or substitutions section. The response must contain only the plain-text recipe layout below.",
+    "Recipe rules:",
+    "- Create exactly one complete recipe for exactly 2 servings.",
+    "- Strictly respect the dietary restrictions and allergies.",
+    "- Build from scratch. Do not assume any ingredients are already available.",
+    "- Prefer common, widely available ingredients and keep the recipe practical for a normal home kitchen.",
+    "- Keep the total recipe within the maximum time.",
+    "- Use clear ingredient quantities and clear, chronological steps.",
+    "- Do not include metadata, difficulty, chef's tips, or substitutions sections.",
     "",
     shared
   ].join("\n");
@@ -164,12 +181,7 @@ function buildPrompt(answers = {}, units = "metric", language = "en", output) {
  * pasted results stay classifiable in the app.
  */
 export function buildChatPrompt(answers = {}, categories = [], units = "metric", language = "en") {
-  return buildPrompt(answers, units, language, outputSection);
-}
-
-/** Build the built-in AI prompt asking for strict JSON. */
-export function buildRecipePrompt(answers = {}, categories = [], units = "metric", language = "en") {
-  return buildPrompt(answers, units, language, outputContract);
+  return buildOwnPrompt(answers, units, language);
 }
 
 /** Remove a surrounding or leading/trailing markdown code fence from AI output. */

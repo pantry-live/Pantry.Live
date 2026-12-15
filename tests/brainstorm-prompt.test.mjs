@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { buildChatPrompt, buildRecipePrompt } from "../js/brainstorm-prompt.js";
+import { buildBuiltInPrompt, buildChatPrompt } from "../js/brainstorm-prompt.js";
+import { parseRecipeText } from "../js/importer.js";
 
 const PANTRY = {
   source: "pantry",
@@ -50,7 +51,7 @@ test("chat prompts list the chosen meal type and derive the category from it", (
   assert.doesNotMatch(prompt, /Subcategory/);
   assert.match(prompt, /Title: \.\.\./);
   assert.match(prompt, /Category: \.\.\./);
-  assert.match(prompt, /The meal type determines the category, so the Category must match the chosen meal type\./);
+  assert.match(prompt, /Category must match the chosen meal type\./);
   assert.match(prompt, /Ingredients:/);
   assert.match(prompt, /Steps:/);
 });
@@ -62,12 +63,115 @@ test("fresh chats label the free-text answer as cravings", () => {
   assert.doesNotMatch(prompt, /Flavor preferences and notes/);
 });
 
-test("built-in AI prompts ask for title, category, ingredients, and steps", () => {
-  const prompt = buildRecipePrompt(FRESH, ["Dinner"], "metric", "en");
+test("built-in system instructions stay identical across modes, answers, units, and languages", () => {
+  const fresh = buildBuiltInPrompt(FRESH, "metric", "en");
+  const pantry = buildBuiltInPrompt(PANTRY, "us", "de");
+  const restricted = buildBuiltInPrompt({
+    ...FRESH,
+    restrictions: ["vegetarian"],
+    restrictionsOther: "no nuts",
+    mealType: "lunch",
+    maxTime: "15"
+  }, "metric", "nl");
 
-  assert.match(prompt, /"title"/);
-  assert.match(prompt, /"category"/);
-  assert.match(prompt, /"ingredients"/);
-  assert.match(prompt, /"steps"/);
-  assert.doesNotMatch(prompt, /subcategory/i);
+  assert.equal(fresh.systemInstruction, pantry.systemInstruction);
+  assert.equal(fresh.systemInstruction, restricted.systemInstruction);
+  assert.match(fresh.systemInstruction, /New Recipe/);
+  assert.match(fresh.systemInstruction, /Existing Ingredients/);
+});
+
+test("built-in user prompts contain dynamic mode, source, and wizard fields", () => {
+  const fresh = buildBuiltInPrompt(FRESH, "metric", "en");
+  const pantry = buildBuiltInPrompt(PANTRY, "metric", "en");
+  const us = buildBuiltInPrompt(FRESH, "us", "de");
+
+  assert.match(fresh.userPrompt, /^Mode: New Recipe$/m);
+  assert.match(fresh.userPrompt, /^Cravings: something spicy$/m);
+  assert.doesNotMatch(fresh.userPrompt, /^Pantry:/m);
+
+  assert.match(pantry.userPrompt, /^Mode: Existing Ingredients$/m);
+  assert.match(pantry.userPrompt, /^Pantry: pasta, tomatoes$/m);
+  assert.doesNotMatch(pantry.userPrompt, /^Cravings:/m);
+
+  assert.match(pantry.userPrompt, /^Diet\/Allergies: /m);
+  assert.match(pantry.userPrompt, /^Meal type: Dinner$/m);
+  assert.match(pantry.userPrompt, /^Category: dinner$/m);
+  assert.match(pantry.userPrompt, /^Max time: /m);
+  assert.match(pantry.userPrompt, /^Cuisine: Italy \(Europe\)$/m);
+  assert.match(pantry.userPrompt, /^Language: English$/m);
+  assert.match(pantry.userPrompt, /^Units: Use metric units only/m);
+
+  assert.match(us.userPrompt, /^Language: Deutsch$/m);
+  assert.match(us.userPrompt, /^Units: Use US units only/m);
+});
+
+test("built-in prompts contain no plain-text recipe headings", () => {
+  const { systemInstruction, userPrompt } = buildBuiltInPrompt(FRESH, "metric", "en");
+
+  assert.doesNotMatch(systemInstruction, /^Title:|^Ingredients:|^Steps:/m);
+  assert.doesNotMatch(userPrompt, /^Title:|^Ingredients:|^Steps:/m);
+});
+
+test("Own AI prompts keep the exact English import headings", () => {
+  for (const answers of [PANTRY, FRESH]) {
+    const prompt = buildChatPrompt(answers, ["Dinner"], "metric", "nl");
+
+    assert.match(prompt, /^Title: \.\.\.$/m);
+    assert.match(prompt, /^Category: \.\.\.$/m);
+    assert.match(prompt, /^Ingredients:$/m);
+    assert.match(prompt, /^Steps:$/m);
+  }
+});
+
+test("Own AI prompts deduplicate shared rules and collapse cuisine", () => {
+  const prompt = buildChatPrompt(PANTRY, [], "metric", "en");
+
+  assert.match(prompt, /^- Cuisine: Italy \(Europe\)$/m);
+  assert.doesNotMatch(prompt, /Cuisine style/);
+  assert.equal((prompt.match(/exactly 2 servings/g) || []).length, 1);
+  assert.equal((prompt.match(/Use metric units only/g) || []).length, 1);
+  assert.equal((prompt.match(/One step per line/g) || []).length, 1);
+  assert.equal((prompt.match(/One flat ingredient list/g) || []).length, 1);
+});
+
+test("Own AI headings round-trip through the real plain-text importer", () => {
+  for (const answers of [PANTRY, FRESH]) {
+    const prompt = buildChatPrompt(answers, [], "metric", "en");
+    assert.match(prompt, /^Title: \.\.\.$/m);
+    assert.match(prompt, /^Category: \.\.\.$/m);
+    assert.match(prompt, /^Ingredients:$/m);
+    assert.match(prompt, /^Steps:$/m);
+  }
+
+  const fixture = [
+    "Title: Pantry Pasta",
+    "",
+    "Category: Dinner",
+    "",
+    "Ingredients:",
+    "200 g pasta",
+    "1 tbsp olive oil",
+    "",
+    "Steps:",
+    "Boil the pasta.",
+    "Toss with olive oil."
+  ].join("\n");
+
+  assert.deepEqual(parseRecipeText(fixture), {
+    title: "Pantry Pasta",
+    category: "Dinner",
+    subcategory: "",
+    servings: "",
+    tags: "",
+    ingredients: "200 g pasta\n1 tbsp olive oil",
+    steps: "Boil the pasta.\nToss with olive oil."
+  });
+});
+
+test("Own AI prompts stay within the soft character budget", () => {
+  const pantry = buildChatPrompt(PANTRY, [], "metric", "en");
+  const fresh = buildChatPrompt(FRESH, [], "metric", "en");
+
+  assert.ok(pantry.length <= 2000, `pantry prompt is ${pantry.length} chars`);
+  assert.ok(fresh.length <= 1550, `fresh prompt is ${fresh.length} chars`);
 });
