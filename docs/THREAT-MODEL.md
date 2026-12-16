@@ -1,12 +1,10 @@
 # Pantry Live — Threat Model
 
 Scope: the static client, the optional Cloudflare Worker, browser storage, and
-Google integrations. The goal is to keep changes from quietly weakening
-privacy or security. Review this file whenever a change touches rendering,
+Google integrations. Review this file whenever a change touches rendering,
 storage, authentication, AI, CSP, or hosting.
 
 ## Assets
-
 - User recipes, settings, and pantry input (personal data).
 - Google Drive access token and Google ID token.
 - Google account profile fields (name, locale, subject) and email (Worker only).
@@ -14,7 +12,6 @@ storage, authentication, AI, CSP, or hosting.
 - Integrity of the published app and its privacy policy.
 
 ## Actors and trust boundaries
-
 | Actor | Trust | Boundary |
 | --- | --- | --- |
 | User / browser | Untrusted input | Client code, `localStorage`, `sessionStorage` |
@@ -26,7 +23,6 @@ storage, authentication, AI, CSP, or hosting.
 | Malicious document / ZIP | Untrusted | Import path |
 
 ## Threats and mitigations
-
 | Threat | Mitigation today | Residual / next step |
 | --- | --- | --- |
 | Stored/reflected XSS via recipe or AI text | `escapeHtml` at every documented `innerHTML` sink; `icon()` sanitizes names | Enforce structurally (auto-escaping renderer or DOM builders); add DOM/XSS tests per view |
@@ -46,45 +42,7 @@ storage, authentication, AI, CSP, or hosting.
 | Account mix-up on merge | Local recipes merge only when the same `sub` (or no owner) signs in | Keep the owner key in sync; test the mismatch path |
 | PWA stale assets | Manifest only (no service worker) | If a service worker is added, require cache versioning and update tests |
 
-## Known issues to fix (from the code review)
-
-| Severity | Issue | Location |
-| --- | --- | --- |
-| Medium | Sign-out leaves Drive data mirrored under `pantry.guest.v1` | `js/store.js` |
-| Low | CORS falls back to the first allowed origin for unknown origins | `worker/src/index.js` |
-| Low | Worker returns upstream `candidates` to the browser | `worker/src/index.js` |
-
-Resolved: ZIP import limits, no-JS policy links, rejected AI init caching,
-sign-in timeout, and the dead `elements.headerBack` reference.
-
-## Review triggers
-
-A change requires this threat model to be re-read (and often the policy
-updated) when it touches:
-
-- `localStorage` / `sessionStorage` / IndexedDB / cookies.
-- OAuth scopes, token storage, Drive folder/file names.
-- AI provider, model, prompt contents, logging, KV/Durable Object data.
-- Analytics, telemetry, crash reporting, external fonts/CDNs, CSP origins.
-- Controller/contact details, paid features, ads, or in-app purchases.
-
-See `AGENTS.md` §2 for the binding list.
-
-## Verification commands
-
-```sh
-# Locale policy files stay in sync
-for f in legal/privacy-en.html legal/privacy-nl.html legal/privacy-de.html; do
-  echo "$f"; grep -o 'section id="[^"]*"' "$f"
-done
-
-# Privacy page has no auth gate and loads via its controller
-grep -n "privacy-page.js" privacy.html
-grep -n "auth\." js/privacy-page.js || true
-
-# Secret scan (expect only public identifiers and env references)
-grep -rn "AIza\|-----BEGIN\|GEMINI_API_KEY" --include="*.js" --include="*.toml" .
-
-# Run the suite
-npm test
-```
+## Review triggers and verification
+Re-read this file (and often update the policy) when a change touches the trigger
+list in `AGENTS.md` §2. Verification commands live in `AGENTS.md` §3;
+`security-review` covers rendering, CSP, Worker, and secret checks.
