@@ -86,5 +86,6 @@ Before finishing any change that touches data flows or legal files:
    statement matches the code and config.
 3. **Public page** — `privacy.html` has no auth gate and loads via `js/privacy-page.js`.
 4. **Tests** — `npm test` passes, including the privacy tests.
+5. **Approval and secrets** — never commit, push, open a PR, deploy, or change accounts without approval; no secrets in source; scan before handover.
 
 Only consider a task complete when all checks pass.

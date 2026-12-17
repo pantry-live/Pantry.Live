@@ -1,6 +1,6 @@
 ---
 name: pantry-workflow
-description: Use when planning, implementing, verifying, or finishing any Pantry Live change. Covers scoping, small increments, dependency policy, escalation, required tests, and definition of done.
+description: Use when planning, implementing, verifying, or finishing any Pantry Live change. Covers Pantry-specific triggers, tests, and definition of done; load global project-workflow for the general process.
 ---
 
 # Pantry Workflow
@@ -8,27 +8,17 @@ description: Use when planning, implementing, verifying, or finishing any Pantry
 Start here for every task. `AGENTS.md` is binding and wins on any conflict; facts
 live in `docs/ARCHITECTURE.md`, `docs/THREAT-MODEL.md`, `docs/RELEASE.md`.
 
-## Rules
-- Inspect first: read `AGENTS.md`, relevant modules, tests, and docs.
-- Use a todo list for 3+ steps; keep one item in progress.
-- One concern per change; smallest change that works. No unrelated refactors,
-  frameworks, bundlers, or single-use abstractions.
-- No new runtime dependency without an ADR and approval; dev tooling stays light
-  (`npm test` uses Node's built-in runner).
+Load global skills for general practice: `project-workflow` (process, approval
+gates, self-review, handover), `coding-principles` (minimal surgical changes),
+and `security-baseline` (secrets, untrusted input, least privilege).
+
+## Pantry rules
+- Static first: no framework, bundler, or runtime dependency; a runtime
+  dependency requires an ADR and approval. `npm test` uses Node's built-in runner.
 - No new external origin (script, font, API, CDN) without a CSP change and
   policy review.
-- Never commit, push, open a PR, deploy, or change external accounts without explicit
-  approval. Propose the step and wait.
 - Load `privacy-compliance` / `security-review` before coding when triggered.
-
-## Workflow
-1. **Clarify** — restate goal and acceptance criteria; ask only what blocks.
-2. **Inspect** — read `AGENTS.md`, docs, modules, tests.
-3. **Plan** — 3–7 todos; note files to touch; see `docs/RELEASE.md` for delivery.
-4. **Implement** — match existing conventions; keep coordinators thin.
-5. **Verify** — run the suite and required checks.
-6. **Report** — files changed, commands/results, open items. Offer git/deploy
-   steps for approval; do not run them.
+- Delivery follows `docs/RELEASE.md`; keep coordinators thin.
 
 ## Tests
 Run `npm test` (CI runs it on push/PR). Add or confirm per change: unit test for
@@ -42,14 +32,13 @@ sign-out; token expiry retry; AI tester/limit/malformed; `.txt`/`.zip` import;
 cooking navigation/voice; manifest install. Automation gaps live in private notes.
 
 ## Definition of Done
-- [ ] Scope matches the request; no unrelated edits; `npm test` passes.
+- [ ] `npm test` passes.
 - [ ] `privacy-compliance` passed if `AGENTS.md` §2 triggered.
 - [ ] `security-review` passed if rendering/CSP/auth/Worker/import changed.
 - [ ] Schema/storage change has a migration and architecture doc update.
 - [ ] New strings exist in `nl`, `en`, `de`; no legal text in i18n.
-- [ ] UI keyboard/accessibility checked; docs accurate; secret scan clean.
-- [ ] No irreversible action executed without approval.
+- [ ] UI keyboard/accessibility checked; docs accurate.
 
-Report files changed, commands/results, findings, deferred items. Stop and ask
-before scopes, storage keys, AI providers, CSP origins, controller, monetization,
-or legal text; before a large refactor; or before commit, push, deploy, DNS, or account changes.
+## Escalation
+Ask before changing scopes, storage keys, AI providers, CSP origins, controller,
+monetization, or legal text.

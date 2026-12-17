@@ -1,17 +1,19 @@
 ---
 name: security-review
-description: Use when reviewing or changing rendering, CSP, OAuth, token storage, the Cloudflare Worker, import or ZIP handling, or any external endpoint. Checks XSS/escaping, headers/CSP, least privilege, secrets, and abuse limits.
+description: Use when reviewing or changing rendering, CSP, OAuth, token storage, the Cloudflare Worker, import or ZIP handling, or any external endpoint. Checks Pantry-specific XSS, CSP, token, Worker, and import rules; load global security-baseline for general security practice.
 ---
 
 # Security Review
 
-Focused pass before finishing a change that touches trust boundaries.
+Pantry-specific pass before finishing a change that touches trust boundaries. For
+general practice (untrusted input, least privilege, secrets, generic errors), load
+global `security-baseline`; this skill lists only project-specific checks.
 
 ## Rendering and XSS
 - Every dynamic value inserted as HTML goes through `escapeHtml` (`js/ui.js`);
   check new `innerHTML`, `insertAdjacentHTML`, and template strings.
-- `icon()` accepts only sanitized names. Prefer `textContent`/DOM nodes for user or
-  AI content. Never pass untrusted strings to `openModal({ body })` as HTML.
+- `icon()` accepts only sanitized names. Never pass untrusted strings to
+  `openModal({ body })` as HTML.
 ```sh
 grep -rn "innerHTML\|insertAdjacentHTML\|outerHTML\|document.write" js/
 ```
@@ -23,13 +25,12 @@ grep -rn "innerHTML\|insertAdjacentHTML\|outerHTML\|document.write" js/
   adds `frame-ancestors`, HSTS, and `X-Frame-Options` on Cloudflare Pages.
 
 ## Auth, tokens, and Worker
-- Scopes stay minimal (inventory: `docs/ARCHITECTURE.md`); token storage and
-  lifetimes match it. No secrets in the client; the Gemini API key is Worker-env
-  only. Sign-out clears/revokes the token.
+- Scopes, token storage, and lifetimes match `docs/ARCHITECTURE.md`; the Gemini
+  API key is Worker-env only; sign-out clears/revokes the Drive token.
 - Worker checks: per-IP rate limit before Google/Gemini calls; ID token validation
   (`aud`, `email_verified`) and tester allowlist; prompt length cap and
-  wizard-inputs-only; daily quota/attempt window in the Durable Object; generic
-  errors without upstream details or `candidates`; CORS limited to listed origins.
+  wizard-inputs-only; daily quota/attempt window in the Durable Object; errors
+  omit `candidates` and upstream details; CORS limited to listed origins.
 
 ## Input and secrets
 - Recipe text is never executed as HTML; import/ZIP parsing keeps entry-count and
