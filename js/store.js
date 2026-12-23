@@ -9,7 +9,8 @@
  */
 
 import * as drive from "./drive.js";
-import { getConfig } from "./auth.js";
+import * as supabase from "./supabase.js";
+import { getConfig, getProfile as getDriveProfile } from "./auth.js";
 import {
   CATEGORY_KEYS,
   migrateCategory,
@@ -326,6 +327,162 @@ async function initDrive(profile, detectedLanguage = "en") {
   return { data: result.data, offline: result.offline, error: result.loadError };
 }
 
+/* ------------------------------ Supabase -------------------------------- */
+
+async function loadSupabaseData(profile, detectedLanguage = "en") {
+  const sub = profile?.sub || "";
+  const cached = readCache(sub);
+
+  let remote = null;
+  let loadError = null;
+
+  try {
+    remote = await supabase.loadData();
+  } catch (error) {
+    if (error?.code === "config_missing") throw error;
+    loadError = error;
+  }
+
+  let data;
+  let offline = false;
+  let needsPush = false;
+
+  if (remote?.data && typeof remote.data === "object") {
+    const normalizedRemote = normalizeData(remote.data, detectedLanguage);
+
+    if (cached?.data) {
+      const normalizedCache = normalizeData(cached.data, detectedLanguage);
+      if (timestamp(normalizedCache.updatedAt) > timestamp(normalizedRemote.updatedAt)) {
+        data = normalizedCache;
+        needsPush = true;
+      } else {
+        data = normalizedRemote;
+      }
+    } else {
+      data = normalizedRemote;
+    }
+  } else if (cached?.data) {
+    data = normalizeData(cached.data, detectedLanguage);
+    offline = Boolean(loadError);
+    needsPush = true;
+  } else if (!loadError) {
+    data = normalizeData(null, detectedLanguage);
+    needsPush = true;
+  } else {
+    throw loadError;
+  }
+
+  if (!data.settings.languageConfirmed) {
+    data.settings.language = normalizeLanguage(detectedLanguage || data.settings.language);
+  }
+
+  return { data, offline, needsPush, loadError, sub };
+}
+
+function driveImportError(error) {
+  if (error?.code === "account_mismatch" || error?.code === "no_drive_data") return error.code;
+  return "import_failed";
+}
+
+async function importFromDrive(data, profile, detectedLanguage) {
+  const driveProfile = getDriveProfile();
+  if (!profile.googleSub || driveProfile?.sub !== profile.googleSub) {
+    return { data, added: 0, skipped: 0, error: "account_mismatch" };
+  }
+
+  const config = getConfig();
+  const existing = await drive.readExistingData({
+    folderName: config.driveFolderName,
+    fileName: config.driveFileName
+  });
+
+  if (!existing?.data) {
+    return { data, added: 0, skipped: 0, error: "no_drive_data" };
+  }
+
+  const incoming = normalizeData(existing.data, detectedLanguage);
+  const before = data.recipes.length;
+  const merged = mergeData(data, incoming);
+  const added = merged.recipes.length - before;
+
+  return {
+    data: merged,
+    added,
+    skipped: Math.max(0, incoming.recipes.length - added),
+    error: ""
+  };
+}
+
+async function initSupabase(profile, detectedLanguage = "en") {
+  if (!profile) throw new Error("Profile is required.");
+
+  const intent = supabase.consumeIntent();
+  const localOwner = readOwner();
+  const guestSource = readGuest();
+  const sameAccount = !localOwner
+    || localOwner === profile.sub
+    || (Boolean(profile.googleSub) && localOwner === profile.googleSub);
+  const shouldMergeGuest = intent === "signin" && sameAccount && guestSource;
+
+  const result = await loadSupabaseData(profile, detectedLanguage);
+  let data = result.data;
+  let needsPush = result.needsPush;
+
+  if (shouldMergeGuest) {
+    const merged = mergeData(data, normalizeData(guestSource, detectedLanguage));
+    if (merged.recipes.length !== data.recipes.length) needsPush = true;
+    data = merged;
+  }
+
+  let importSummary = null;
+  let importError = "";
+
+  if (intent === "import-drive") {
+    try {
+      const imported = await importFromDrive(data, profile, detectedLanguage);
+      data = imported.data;
+      importError = imported.error;
+      if (!importError) {
+        importSummary = { added: imported.added, skipped: imported.skipped };
+        if (imported.added > 0) needsPush = true;
+      }
+    } catch (error) {
+      importError = driveImportError(error);
+    }
+  }
+
+  state = {
+    data,
+    fileId: null,
+    profile,
+    profileSub: result.sub,
+    mode: "supabase",
+    offline: result.offline,
+    dirty: false,
+    lastError: result.loadError
+  };
+
+  applyLanguage(data.settings.language);
+  writeCache(result.sub, data);
+  writeGuest(data);
+  writeOwner(result.sub);
+  emit({ type: "loaded", offline: result.offline, error: result.loadError, mode: "supabase" });
+
+  if (needsPush) {
+    state.dirty = true;
+    await runSave();
+  }
+
+  return {
+    data,
+    offline: state.offline,
+    error: state.lastError,
+    signedIn: intent === "signin",
+    importSummary,
+    importError
+  };
+}
+
 /** Merge guest data into Drive data without replacing any Drive recipes. */
 function mergeData(driveData, guestData) {
   const merged = {
@@ -403,7 +560,8 @@ export async function login(profile) {
  * Load local guest data, or Drive data when a profile is supplied.
  * Throws only when Drive has neither data nor a usable cache.
  */
-export async function init({ profile, detectedLanguage = "en" } = {}) {
+export async function init({ profile, detectedLanguage = "en", mode = "" } = {}) {
+  if (mode === "supabase") return initSupabase(profile, detectedLanguage);
   return profile ? initDrive(profile, detectedLanguage) : initGuest(detectedLanguage);
 }
 
@@ -437,8 +595,20 @@ export function getMode() {
   return state?.mode || "guest";
 }
 
+export function getProfile() {
+  return state?.profile || null;
+}
+
 export function hasLocalData() {
   return Boolean(readGuest());
+}
+
+export function isRemoteMode() {
+  return state?.mode === "drive" || state?.mode === "supabase";
+}
+
+export function isSupabaseEnabled() {
+  return supabase.isConfigured();
 }
 
 /* ----------------------------- Mutations ------------------------------- */
@@ -448,7 +618,7 @@ function touch() {
   state.data.updatedAt = new Date().toISOString();
   state.dirty = true;
   writeGuest(state.data); // local copy is always kept
-  if (state.mode === "drive") writeCache(state.profileSub, state.data);
+  if (isRemoteMode()) writeCache(state.profileSub, state.data);
   scheduleSave(false);
 }
 
@@ -674,14 +844,19 @@ async function runSave() {
     let success = false;
 
     try {
-      const nextFileId = await drive.saveData(state.fileId, snapshot, {
-        folderName: config.driveFolderName,
-        fileName: config.driveFileName
-      });
+      if (state.mode === "supabase") {
+        await supabase.saveData(snapshot);
+      } else {
+        const nextFileId = await drive.saveData(state.fileId, snapshot, {
+          folderName: config.driveFolderName,
+          fileName: config.driveFileName
+        });
+
+        if (!state) return true;
+        state.fileId = nextFileId;
+      }
 
       if (!state) return true;
-
-      state.fileId = nextFileId;
       state.offline = false;
       state.lastError = null;
       writeCache(state.profileSub, snapshot);
@@ -747,6 +922,6 @@ export function clearLocalData() {
 /** Clear in-memory state and the current account's Drive cache. Guest data is kept. */
 export function destroy() {
   cancelPendingSave();
-  if (state?.mode === "drive" && state.profileSub) clearCache(state.profileSub);
+  if (isRemoteMode() && state.profileSub) clearCache(state.profileSub);
   state = null;
 }

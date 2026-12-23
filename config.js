@@ -14,7 +14,8 @@ window.PANTRY_CONFIG = {
   // Built-in AI relay. If you change this, update connect-src in index.html.
   workerUrl: "https://pantry-live-proxy.pantry-live.workers.dev",
   // Supabase backend. Leave empty to keep the existing local/Drive modes only.
-  // The anon key is public and safe to commit; never put a service-role key here.
-  supabaseUrl: "",
-  supabaseAnonKey: ""
+  // The publishable/anon key is public and safe to commit; never put a
+  // service-role or secret key here.
+  supabaseUrl: "https://mpqasknhpcmpbehpegnu.supabase.co",
+  supabaseAnonKey: "sb_publishable_W2Y51yVXZ8fj05MbevtV3g_OBN-KG4T"
 };
