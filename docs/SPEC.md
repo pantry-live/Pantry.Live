@@ -116,40 +116,40 @@ Cloudflare Worker untouched in Phase 1.
 ### Phase 0 — Safety & setup
 - [x] Create branch `feat/supabase-phase1`; leave `main` + dirty skill files untouched.
 - [x] Write this spec to `docs/SPEC.md`.
-- [ ] Create Supabase project (EU region); record URL + anon key in `config.js` (never secrets).
+- [x] Create Supabase project (EU region); record URL + anon key in `config.js` (never secrets).
 - [x] Migration `supabase/migrations/0001_pantry_data.sql`: table, RLS policies, `updated_at` trigger, account-deletion RPC (deletes auth user + data for `auth.uid()`).
 - [ ] Google Cloud OAuth client (Web) with Supabase callback; add prod + `localhost:8002` origins; enable Google in Supabase Auth; configure redirect allowlist.
 - [x] Vendor pinned supabase-js (keep version + MIT license) under `vendor/supabase-js/`; add empty `supabaseUrl`/`supabaseAnonKey` config flag (empty = feature off).
 
 ### Phase 1 — Legal & security
-- [ ] Update `connect-src` CSP in `index.html` for the Supabase origin.
-- [ ] Update `legal/privacy-{en,nl,de}.html`: Supabase processor, Google auth, data, EU/transfers, storage keys, retention, deletion, bump Effective Date.
-- [ ] Update `docs/ARCHITECTURE.md`, `docs/THREAT-MODEL.md`, `README.md`.
+- [x] Update `connect-src` CSP in `index.html` for the Supabase origin.
+- [x] Update `legal/privacy-{en,nl,de}.html`: Supabase processor, Google auth, data, EU/transfers, storage keys, retention, deletion, bump Effective Date.
+- [x] Update `docs/ARCHITECTURE.md`, `docs/THREAT-MODEL.md`, `README.md`.
 - [x] Add ADR for the vendored Supabase SDK dependency (`docs/adr/0001-vendored-supabase-sdk.md`).
-- [ ] Update privacy tests.
+- [x] Update privacy tests.
 
 ### Phase 2 — Auth I/O
-- [ ] Failing tests: missing config, session restore, sign-in success/denied, sign-out, delete account (fake transport).
-- [ ] `js/supabase.js`: client init, Google PKCE sign-in, session listener, sign-out, delete account, load/save.
-- [ ] Map errors to stable codes (`config_missing`, `auth_denied`, `auth_expired`).
+- [x] Failing tests: missing config, session restore, sign-in success/denied, sign-out, delete account (fake transport).
+- [x] `js/supabase.js`: client init, Google PKCE sign-in, session listener, sign-out, delete account, load/save.
+- [x] Map errors to stable codes (`config_missing`, `auth_denied`, `auth_expired`).
 
 ### Phase 3 — Store
-- [ ] Failing tests: supabase init/save/retry/offline, guest merge, owner mismatch.
-- [ ] `js/store.js`: `mode: "supabase"`, per-user cache key, save/retry/flush/destroy.
-- [ ] Reuse `mergeData` for guest → Supabase; owner guard uses Supabase user id.
+- [x] Failing tests: supabase init/save/retry/offline, guest merge, owner mismatch.
+- [x] `js/store.js`: `mode: "supabase"`, per-user cache key, save/retry/flush/destroy.
+- [x] Reuse `mergeData` for guest → Supabase; owner guard uses Supabase user id.
 
 ### Phase 4 — UI & i18n
-- [ ] Add strings in `nl`, `en`, `de` (same keys/placeholders).
-- [ ] Profile/auth UI: Google sign-in, continue as guest, signed-in state, sign-out, delete-account confirm, error states.
-- [ ] Splash/session restore and offline banner reuse.
+- [x] Add strings in `nl`, `en`, `de` (same keys/placeholders).
+- [x] Profile/auth UI: Google sign-in, continue as guest, signed-in state, sign-out, delete-account confirm, error states.
+- [x] Splash/session restore and offline banner reuse.
 
 ### Phase 5 — Drive import
-- [ ] Failing tests: Drive → Supabase merge/dedupe/summary; failure leaves Drive intact.
-- [ ] "Move to Supabase" button in Drive mode → Supabase sign-in → merge/upsert → summary.
+- [x] Failing tests: Drive → Supabase merge/dedupe/summary; failure leaves Drive intact.
+- [x] "Move to Supabase" button in Drive mode → Supabase sign-in → merge/upsert → summary.
 
 ### Phase 6 — Verify & rollout
-- [ ] `npm test` green.
-- [ ] Privacy sync check + accuracy check; CSP/secret scan; `privacy.html` public.
+- [x] `npm test` green.
+- [x] Privacy sync check + accuracy check; CSP/secret scan; `privacy.html` public.
 - [ ] Manual QA matrix (guest, sign-in, cross-device, offline, Drive import, sign-out, delete, all languages).
 - [ ] Enable feature flag on preview; verify; then release.
 - [ ] Separate follow-up: remove Drive mode, scopes, and GSI script.
