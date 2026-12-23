@@ -201,6 +201,20 @@ export async function loadData(options) {
   }
 }
 
+/**
+ * Read an existing data file without creating anything in Drive.
+ * Returns null when the folder or file does not exist.
+ */
+export async function readExistingData({ folderName, fileName }) {
+  const folderId = await findFolder(folderName);
+  if (!folderId) return null;
+
+  const fileId = await findFile(fileName, folderId);
+  if (!fileId) return null;
+
+  return { fileId, data: await readFile(fileId) };
+}
+
 /** Write the JSON data, recreating the file if it was deleted. */
 export async function saveData(fileId, data, options) {
   if (!fileId) {
