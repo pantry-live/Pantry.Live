@@ -12,5 +12,9 @@ window.PANTRY_CONFIG = {
   driveFolderName: "Pantry App",
   driveFileName: "pantry-data.json",
   // Built-in AI relay. If you change this, update connect-src in index.html.
-  workerUrl: "https://pantry-live-proxy.pantry-live.workers.dev"
+  workerUrl: "https://pantry-live-proxy.pantry-live.workers.dev",
+  // Supabase backend. Leave empty to keep the existing local/Drive modes only.
+  // The anon key is public and safe to commit; never put a service-role key here.
+  supabaseUrl: "",
+  supabaseAnonKey: ""
 };
