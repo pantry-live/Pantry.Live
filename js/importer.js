@@ -11,6 +11,7 @@ import { KEYWORD_RULES } from "./keywords.js";
 import { migrateCategory, migrateSubcategory, t } from "./i18n.js";
 import * as store from "./store.js";
 
+export const MAX_IMPORT_RECIPES = 300;
 const FIELD_PATTERN = /^(Title|Category|Subcategory|Servings|Tags):(.*)$/i;
 const SECTION_PATTERN = /^(Ingredients|Steps):\s*$/i;
 
@@ -140,7 +141,7 @@ export async function importFile(file) {
     : [{ name: file.name, text: new TextDecoder().decode(buffer) }];
 
   const taken = new Set(store.getRecipes().map((recipe) => recipe.title.toLowerCase()));
-  let imported = 0;
+  const candidates = [];
   let skipped = 0;
 
   for (const entry of entries) {
@@ -151,12 +152,12 @@ export async function importFile(file) {
       skipped += 1;
       continue;
     }
+    if (candidates.length >= MAX_IMPORT_RECIPES) throw new Error("too-many-recipes");
 
     const placement = placeRecipe(parsed);
     const title = uniqueTitle(parsed.title, taken);
     taken.add(title.toLowerCase());
-
-    const recipe = store.addRecipe({
+    candidates.push({
       title,
       category: placement.category,
       subcategory: placement.subcategory,
@@ -164,10 +165,8 @@ export async function importFile(file) {
       steps: parsed.steps,
       baseServings: parseInt(parsed.servings, 10) || undefined
     });
-
-    if (recipe) imported += 1;
-    else skipped += 1;
   }
 
-  return { imported, skipped };
+  const added = store.addRecipes(candidates);
+  return { imported: added.length, skipped };
 }

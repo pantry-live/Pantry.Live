@@ -11,10 +11,10 @@
 
 const decoder = new TextDecoder("utf-8");
 
-export const MAX_ARCHIVE_BYTES = 25 * 1024 * 1024;
+export const MAX_ARCHIVE_BYTES = 5 * 1024 * 1024;
 export const MAX_ZIP_ENTRIES = 500;
-export const MAX_ENTRY_BYTES = 2 * 1024 * 1024;
-export const MAX_TOTAL_BYTES = 10 * 1024 * 1024;
+export const MAX_ENTRY_BYTES = 512 * 1024;
+export const MAX_TOTAL_BYTES = 1.5 * 1024 * 1024;
 
 async function inflateRaw(bytes, maxBytes) {
   if (typeof DecompressionStream === "undefined") {

@@ -1,15 +1,13 @@
 /*
  * Pantry — application state and persistence.
  *
- * Guest mode is stored in localStorage. In Drive mode, Drive is the source of
- * truth and localStorage keeps a cache so the app can show recipes instantly
- * and keep working for a while when the network is unavailable. Drive saves
- * are debounced and retried on the next change or when the browser comes back
- * online.
+ * Guest mode is stored in localStorage. In Supabase mode, the Pantry account
+ * row is the source of truth and a per-account localStorage cache keeps the
+ * app instant and usable offline. Saves are debounced and retried on the next
+ * change or when the browser comes back online.
  */
 
-import * as drive from "./drive.js";
-import { getConfig } from "./auth.js";
+import * as supabase from "./supabase.js";
 import {
   CATEGORY_KEYS,
   migrateCategory,
@@ -200,6 +198,14 @@ function writeOwner(sub) {
   }
 }
 
+function clearOwner() {
+  try {
+    localStorage.removeItem(GUEST_OWNER_KEY);
+  } catch {
+    /* Ignore. */
+  }
+}
+
 /* ------------------------------ Loading -------------------------------- */
 
 function cancelPendingSave() {
@@ -209,18 +215,30 @@ function cancelPendingSave() {
   }
 }
 
-function initGuest(detectedLanguage = "en") {
+function initGuest(detectedLanguage = "en", seedSettings = null) {
   const stored = readGuest();
-  const data = normalizeData(stored, detectedLanguage);
+  const seed = Boolean(seedSettings && !stored);
+  const source = stored || (seed ? { settings: seedSettings } : null);
+  const data = normalizeData(source, detectedLanguage);
   let needsWrite = !stored;
 
-  if (!data.settings.languageConfirmed) {
+  if (seed) {
+    data.settings.language = normalizeLanguage(
+      seedSettings.language || detectedLanguage || data.settings.language
+    );
+    data.settings.units = seedSettings.units === "us" ? "us" : "metric";
+    data.settings.languageConfirmed = true;
+    data.settings.welcomeSeen = true;
+    data.settings.tutorialSeen = true;
+    needsWrite = true;
+  } else if (!data.settings.languageConfirmed) {
     data.settings.language = normalizeLanguage(detectedLanguage || data.settings.language);
   }
 
+  if (!stored) clearOwner();
+
   state = {
     data,
-    fileId: null,
     profileSub: "",
     mode: "guest",
     offline: false,
@@ -235,105 +253,138 @@ function initGuest(detectedLanguage = "en") {
   return { data, offline: false, error: null };
 }
 
-/**
- * Load Drive data and reconcile it with the local cache. Returns the result
- * without installing it, so a failed sign-in can leave guest mode untouched.
- */
-async function loadDriveData(profile, detectedLanguage = "en") {
+/* ------------------------------ Supabase -------------------------------- */
+
+async function loadSupabaseData(profile, detectedLanguage = "en") {
   const sub = profile?.sub || "";
   const cached = readCache(sub);
-  const config = getConfig();
 
-  let driveResult = null;
+  let remote = null;
   let loadError = null;
 
   try {
-    driveResult = await drive.loadData({
-      folderName: config.driveFolderName,
-      fileName: config.driveFileName
-    });
+    remote = await supabase.loadData();
   } catch (error) {
-    if (error?.code === "auth_expired") throw error;
+    if (error?.code === "config_missing") throw error;
     loadError = error;
   }
 
   let data;
-  let fileId = driveResult?.fileId || null;
   let offline = false;
   let needsPush = false;
 
-  if (driveResult) {
-    const driveData = driveResult.data;
+  if (remote?.data && typeof remote.data === "object") {
+    const normalizedRemote = normalizeData(remote.data, detectedLanguage);
 
-    if (driveData && typeof driveData === "object") {
-      const normalizedDrive = normalizeData(driveData, detectedLanguage);
-
-      if (cached?.data) {
-        const normalizedCache = normalizeData(cached.data, detectedLanguage);
-        if (timestamp(normalizedCache.updatedAt) > timestamp(normalizedDrive.updatedAt)) {
-          data = normalizedCache;
-          needsPush = true;
-        } else {
-          data = normalizedDrive;
-        }
+    if (cached?.data) {
+      const normalizedCache = normalizeData(cached.data, detectedLanguage);
+      if (timestamp(normalizedCache.updatedAt) > timestamp(normalizedRemote.updatedAt)) {
+        data = normalizedCache;
+        needsPush = true;
       } else {
-        data = normalizedDrive;
+        data = normalizedRemote;
       }
-    } else if (cached?.data) {
-      // The Drive file is empty but a local copy exists.
-      data = normalizeData(cached.data, detectedLanguage);
-      needsPush = true;
     } else {
-      data = normalizeData(null, detectedLanguage);
-      needsPush = true;
+      data = normalizedRemote;
     }
   } else if (cached?.data) {
     data = normalizeData(cached.data, detectedLanguage);
-    offline = true;
+    offline = Boolean(loadError);
+    needsPush = true;
+  } else if (!loadError) {
+    data = normalizeData(null, detectedLanguage);
     needsPush = true;
   } else {
-    throw loadError || new Error("No data available.");
+    throw loadError;
   }
 
   if (!data.settings.languageConfirmed) {
     data.settings.language = normalizeLanguage(detectedLanguage || data.settings.language);
   }
 
-  return { data, fileId, offline, needsPush, loadError, sub };
+  return { data, offline, needsPush, loadError, sub };
 }
 
-async function initDrive(profile, detectedLanguage = "en") {
-  const result = await loadDriveData(profile, detectedLanguage);
+async function initSupabase(profile, detectedLanguage = "en") {
+  if (!profile) throw new Error("Profile is required.");
+
+  const localOwner = readOwner();
+  const guestSource = readGuest();
+  const sameAccount = !localOwner
+    || localOwner === profile.sub
+    || (Boolean(profile.googleSub) && localOwner === profile.googleSub);
+  const mergeGuest = sameAccount && guestSource;
+
+  const result = await loadSupabaseData(profile, detectedLanguage);
+  let data = result.data;
+  let needsPush = result.needsPush;
+  let pendingGuestClear = false;
+
+  if (mergeGuest) {
+    const incoming = normalizeData(guestSource, detectedLanguage);
+    const merged = mergeData(data, incoming);
+    const added = merged.recipes.length > data.recipes.length;
+    const settingsChanged = settingsDiffer(data.settings, merged.settings);
+    data = merged;
+    if (added || settingsChanged) {
+      needsPush = true;
+      pendingGuestClear = true;
+    } else if (!result.offline) {
+      clearGuest();
+    } else {
+      pendingGuestClear = true;
+      needsPush = true;
+    }
+  }
 
   state = {
-    data: result.data,
-    fileId: result.fileId,
+    data,
+    profile,
     profileSub: result.sub,
-    mode: "drive",
+    mode: "supabase",
     offline: result.offline,
     dirty: false,
-    lastError: result.loadError
+    lastError: result.loadError,
+    pendingGuestClear
   };
 
-  applyLanguage(result.data.settings.language);
-  writeCache(result.sub, result.data);
-  writeGuest(result.data);
-  writeOwner(result.sub);
-  emit({ type: "loaded", offline: result.offline, error: result.loadError, mode: "drive" });
+  applyLanguage(data.settings.language);
+  writeCache(result.sub, data);
+  if (sameAccount || !guestSource) writeOwner(result.sub);
+  emit({ type: "loaded", offline: result.offline, error: result.loadError, mode: "supabase" });
 
-  if (result.needsPush) scheduleSave(true);
+  if (needsPush) {
+    state.dirty = true;
+    await runSave();
+  }
 
-  return { data: result.data, offline: result.offline, error: result.loadError };
+  return {
+    data,
+    offline: state.offline,
+    error: state.lastError
+  };
 }
 
-/** Merge guest data into Drive data without replacing any Drive recipes. */
-function mergeData(driveData, guestData) {
+function settingsDiffer(before, after) {
+  return ["language", "units", "languageConfirmed", "welcomeSeen", "tutorialSeen"]
+    .some((key) => before?.[key] !== after?.[key]);
+}
+
+/** Merge guest data into Supabase data without replacing any account recipes. */
+function mergeData(accountData, guestData) {
+  const accountStarted = Boolean(
+    accountData.settings.languageConfirmed
+    || accountData.settings.welcomeSeen
+    || accountData.settings.tutorialSeen
+  );
   const merged = {
     version: DATA_VERSION,
-    recipes: driveData.recipes.map((recipe) => ({ ...recipe })),
+    recipes: accountData.recipes.map((recipe) => ({ ...recipe })),
     categories: [...CATEGORY_KEYS],
     subcategories: {},
-    settings: { ...driveData.settings },
+    settings: accountStarted
+      ? { ...accountData.settings }
+      : { ...accountData.settings, ...guestData.settings },
     updatedAt: new Date().toISOString()
   };
 
@@ -352,59 +403,12 @@ function mergeData(driveData, guestData) {
 }
 
 /**
- * Sign in to Drive. Guest recipes are merged into the Drive data first. The
- * guest copy is cleared only after the merged data has been saved successfully.
+ * Load local guest data, or Supabase account data when a profile is supplied.
+ * Throws only when the account has neither remote data nor a usable cache.
  */
-export async function login(profile) {
-  if (!profile) throw new Error("Profile is required.");
-
-  if (state?.mode === "drive") {
-    return { data: state.data, saved: true, merged: false };
-  }
-
-  cancelPendingSave();
-
-  const guestSource = state?.mode === "guest"
-    ? JSON.parse(JSON.stringify(state.data))
-    : readGuest();
-
-  if (state?.mode === "guest") writeGuest(state.data);
-
-  const detectedLanguage = guestSource?.settings?.language || "en";
-  const localOwner = readOwner();
-  // Local recipes are merged only when the same account signs back in.
-  const sameAccount = !localOwner || localOwner === profile.sub;
-  const guestData = normalizeData(sameAccount ? guestSource : null, detectedLanguage);
-  const result = await loadDriveData(profile, detectedLanguage);
-  const merged = mergeData(result.data, guestData);
-
-  state = {
-    data: merged,
-    fileId: result.fileId,
-    profileSub: result.sub,
-    mode: "drive",
-    offline: result.offline,
-    dirty: true,
-    lastError: result.loadError
-  };
-
-  applyLanguage(merged.settings.language);
-  writeCache(result.sub, merged);
-  writeGuest(merged);
-  writeOwner(result.sub);
-  emit({ type: "loaded", offline: result.offline, error: result.loadError, mode: "drive" });
-
-  const saved = await runSave();
-
-  return { data: merged, saved, merged: true, offline: state?.offline };
-}
-
-/**
- * Load local guest data, or Drive data when a profile is supplied.
- * Throws only when Drive has neither data nor a usable cache.
- */
-export async function init({ profile, detectedLanguage = "en" } = {}) {
-  return profile ? initDrive(profile, detectedLanguage) : initGuest(detectedLanguage);
+export async function init({ profile, detectedLanguage = "en", mode = "", guestSettings = null } = {}) {
+  if (mode === "supabase") return initSupabase(profile, detectedLanguage);
+  return profile ? initSupabase(profile, detectedLanguage) : initGuest(detectedLanguage, guestSettings);
 }
 
 /* ------------------------------ Getters -------------------------------- */
@@ -437,8 +441,20 @@ export function getMode() {
   return state?.mode || "guest";
 }
 
+export function getProfile() {
+  return state?.profile || null;
+}
+
 export function hasLocalData() {
   return Boolean(readGuest());
+}
+
+export function isRemoteMode() {
+  return state?.mode === "supabase";
+}
+
+export function isSupabaseEnabled() {
+  return supabase.isConfigured();
 }
 
 /* ----------------------------- Mutations ------------------------------- */
@@ -447,9 +463,18 @@ function touch() {
   if (!state) return;
   state.data.updatedAt = new Date().toISOString();
   state.dirty = true;
-  writeGuest(state.data); // local copy is always kept
-  if (state.mode === "drive") writeCache(state.profileSub, state.data);
+  state.lastError = null;
+  if (state.mode === "guest") writeGuest(state.data);
+  else writeCache(state.profileSub, state.data);
   scheduleSave(false);
+}
+
+function assertDataSize(data) {
+  if (supabase.dataByteSize(data) > supabase.MAX_DATA_BYTES) {
+    const error = new Error("Data is too large.");
+    error.code = "data_too_large";
+    throw error;
+  }
 }
 
 export function addRecipe({ title, category, subcategory, ingredients, steps, baseServings }) {
@@ -472,9 +497,49 @@ export function addRecipe({ title, category, subcategory, ingredients, steps, ba
     updatedAt: now
   };
 
+  assertDataSize({
+    ...state.data,
+    recipes: [recipe, ...state.data.recipes],
+    updatedAt: now
+  });
   state.data.recipes.unshift(recipe);
   touch();
   return recipe;
+}
+
+/** Add several recipes atomically, rejecting data that would exceed the account limit. */
+export function addRecipes(recipes = []) {
+  if (!state || !Array.isArray(recipes) || !recipes.length) return [];
+
+  const now = new Date().toISOString();
+  const prepared = recipes.map((raw) => {
+    const title = String(raw?.title || "").trim();
+    if (!title) return null;
+    const category = migrateCategory(raw.category);
+    return {
+      id: String(raw.id || "") || makeId(),
+      title,
+      category,
+      subcategory: migrateSubcategory(category, raw.subcategory),
+      ingredients: String(raw.ingredients || ""),
+      steps: String(raw.steps || ""),
+      baseServings: cleanServings(raw.baseServings),
+      createdAt: typeof raw.createdAt === "string" ? raw.createdAt : now,
+      updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : now
+    };
+  }).filter(Boolean);
+
+  if (!prepared.length) return [];
+
+  assertDataSize({
+    ...state.data,
+    recipes: [...prepared, ...state.data.recipes],
+    updatedAt: now
+  });
+
+  state.data.recipes.unshift(...prepared);
+  touch();
+  return prepared;
 }
 
 export function updateRecipe(id, changes) {
@@ -483,22 +548,30 @@ export function updateRecipe(id, changes) {
   const recipe = state.data.recipes.find((item) => item.id === id);
   if (!recipe) return null;
 
+  const next = { ...recipe };
+
   if (changes.title !== undefined) {
     const title = String(changes.title || "").trim();
     if (!title) return null;
-    recipe.title = title;
+    next.title = title;
   }
-  if (changes.category !== undefined) recipe.category = migrateCategory(changes.category);
+  if (changes.category !== undefined) next.category = migrateCategory(changes.category);
   if (changes.subcategory !== undefined) {
-    recipe.subcategory = migrateSubcategory(recipe.category, changes.subcategory);
+    next.subcategory = migrateSubcategory(next.category, changes.subcategory);
   } else if (changes.category !== undefined) {
-    recipe.subcategory = migrateSubcategory(recipe.category, recipe.subcategory);
+    next.subcategory = migrateSubcategory(next.category, next.subcategory);
   }
-  if (changes.ingredients !== undefined) recipe.ingredients = String(changes.ingredients || "");
-  if (changes.steps !== undefined) recipe.steps = String(changes.steps || "");
-  if (changes.baseServings !== undefined) recipe.baseServings = cleanServings(changes.baseServings);
+  if (changes.ingredients !== undefined) next.ingredients = String(changes.ingredients || "");
+  if (changes.steps !== undefined) next.steps = String(changes.steps || "");
+  if (changes.baseServings !== undefined) next.baseServings = cleanServings(changes.baseServings);
 
-  recipe.updatedAt = new Date().toISOString();
+  next.updatedAt = new Date().toISOString();
+  assertDataSize({
+    ...state.data,
+    recipes: state.data.recipes.map((item) => (item.id === id ? next : item)),
+    updatedAt: next.updatedAt
+  });
+  Object.assign(recipe, next);
   touch();
   return recipe;
 }
@@ -650,60 +723,57 @@ async function runSave() {
   if (currentSave) return currentSave;
   if (!state.dirty) return true;
 
-  const snapshot = JSON.parse(JSON.stringify(state.data));
-  state.dirty = false;
+  const activeState = state;
+  const snapshot = JSON.parse(JSON.stringify(activeState.data));
+  activeState.dirty = false;
 
-  if (state.mode === "guest") {
+  if (activeState.mode === "guest") {
     const saved = writeGuest(snapshot);
     if (!saved) {
-      state.dirty = true;
-      state.lastError = new Error("Could not save local data.");
-      emit({ type: "save-error", error: state.lastError });
+      activeState.dirty = true;
+      activeState.lastError = new Error("Could not save local data.");
+      emit({ type: "save-error", error: activeState.lastError });
       return false;
     }
-    state.lastError = null;
+    activeState.lastError = null;
     emit({ type: "saved" });
     return true;
   }
 
-  const config = getConfig();
-
-  currentSave = (async () => {
-    if (!state) return true;
-
+  const savePromise = (async () => {
     let success = false;
 
     try {
-      const nextFileId = await drive.saveData(state.fileId, snapshot, {
-        folderName: config.driveFolderName,
-        fileName: config.driveFileName
-      });
+      await supabase.saveData(snapshot);
 
-      if (!state) return true;
-
-      state.fileId = nextFileId;
-      state.offline = false;
-      state.lastError = null;
-      writeCache(state.profileSub, snapshot);
+      if (state !== activeState) return true;
+      activeState.offline = false;
+      activeState.lastError = null;
+      writeCache(activeState.profileSub, snapshot);
+      if (activeState.pendingGuestClear) {
+        clearGuest();
+        activeState.pendingGuestClear = false;
+      }
       emit({ type: "saved" });
       success = true;
       return true;
     } catch (error) {
-      if (!state) return false;
+      if (state !== activeState) return false;
 
-      state.dirty = true;
-      state.offline = true;
-      state.lastError = error;
-      writeCache(state.profileSub, state.data);
+      activeState.dirty = true;
+      activeState.offline = error?.code !== "data_too_large";
+      activeState.lastError = error;
+      writeCache(activeState.profileSub, activeState.data);
       emit({ type: "save-error", error });
       if (error?.code === "auth_expired") emit({ type: "auth-expired" });
       return false;
     } finally {
-      currentSave = null;
-      if (success && state?.dirty) scheduleSave(false);
+      if (currentSave === savePromise) currentSave = null;
+      if (success && state === activeState && activeState.dirty) scheduleSave(false);
     }
   })();
 
+  currentSave = savePromise;
   return currentSave;
 }
 
@@ -724,29 +794,27 @@ export async function flush() {
 
 /** Retry a previously failed save, e.g. after the browser comes online. */
 export function retrySave() {
-  if (state?.dirty) scheduleSave(true);
+  if (state?.dirty && state.lastError?.code !== "data_too_large") scheduleSave(true);
 }
 
 /** Remove all local Pantry data and reset to a fresh guest state. */
 export function clearLocalData() {
   cancelPendingSave();
+  currentSave = null;
 
   const language = state?.data?.settings?.language || "en";
   if (state?.profileSub) clearCache(state.profileSub);
   clearGuest();
-  try {
-    localStorage.removeItem(GUEST_OWNER_KEY);
-  } catch {
-    /* Ignore. */
-  }
+  clearOwner();
 
   state = null;
   initGuest(language);
 }
 
-/** Clear in-memory state and the current account's Drive cache. Guest data is kept. */
+/** Clear in-memory state and the current account cache. Guest data is kept. */
 export function destroy() {
   cancelPendingSave();
-  if (state?.mode === "drive" && state.profileSub) clearCache(state.profileSub);
+  currentSave = null;
+  if (isRemoteMode() && state.profileSub) clearCache(state.profileSub);
   state = null;
 }

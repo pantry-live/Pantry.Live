@@ -9,6 +9,7 @@ import { normalizeLanguage, setLanguage, t } from "./i18n.js";
 import { loadPrivacyPolicy, PRIVACY_LANGUAGES } from "./legal-loader.js";
 
 const GUEST_KEY = "pantry.guest.v1";
+const CACHE_PREFIX = "pantry.cache.v1.";
 
 const content = document.getElementById("privacy-content");
 const switcher = document.querySelector("[data-privacy-lang-switch]");
@@ -18,15 +19,36 @@ const params = new URLSearchParams(window.location.search);
 let active = detectLanguage();
 let request = 0;
 
-function readSavedLanguage() {
+function readGuestLanguage() {
   try {
     const raw = localStorage.getItem(GUEST_KEY);
     if (!raw) return "";
-    const data = JSON.parse(raw);
-    return data?.settings?.language || "";
+    return JSON.parse(raw)?.settings?.language || "";
   } catch {
     return "";
   }
+}
+
+function readCachedLanguage() {
+  let best = null;
+  try {
+    for (let index = 0; index < localStorage.length; index += 1) {
+      const key = localStorage.key(index);
+      if (!key?.startsWith(CACHE_PREFIX)) continue;
+      const parsed = JSON.parse(localStorage.getItem(key) || "null");
+      const language = parsed?.data?.settings?.language;
+      if (!language) continue;
+      const savedAt = Number(parsed.savedAt) || 0;
+      if (!best || savedAt > best.savedAt) best = { language, savedAt };
+    }
+  } catch {
+    return "";
+  }
+  return best?.language || "";
+}
+
+function readSavedLanguage() {
+  return readGuestLanguage() || readCachedLanguage();
 }
 
 function detectLanguage() {

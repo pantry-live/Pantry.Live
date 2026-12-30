@@ -1,6 +1,6 @@
 ---
 name: privacy-compliance
-description: Use when a change touches storage, authentication, Google Drive, AI or the Cloudflare Worker, analytics, hosting, controller details, monetization, or legal files. Runs the AGENTS.md privacy verification routine.
+description: Use when a change touches storage, authentication, Google OAuth, AI or the Cloudflare Worker, analytics, hosting, controller details, monetization, or legal files. Runs the AGENTS.md privacy verification routine.
 ---
 
 # Privacy Compliance
@@ -11,8 +11,8 @@ keys, scopes, endpoints, and model live in `docs/ARCHITECTURE.md` and the code.
 ## Triggers
 Load this skill when modifying persistent client storage (`localStorage`,
 `sessionStorage`, cookies, IndexedDB) or the storage/token inventory in
-`docs/ARCHITECTURE.md`; OAuth scopes, token storage/lifetime, Drive folder/file
-names or data; AI provider/model, prompt data, logging, KV or Durable Object
+`docs/ARCHITECTURE.md`; OAuth providers/scopes, token storage/lifetime, or
+redirect URLs; AI provider/model, prompt data, logging, KV or Durable Object
 data; analytics, telemetry, crash reporting, external fonts/CDNs, payment SDKs,
 or any new CSP origin; controller details, monetization, `legal/`, or
 `privacy.html`.
@@ -25,9 +25,9 @@ or any new CSP origin; controller details, monetization, `legal/`, or
    done
    grep -n "Effective Date\|Ingangsdatum\|Inkrafttreten" legal/privacy-*.html
    ```
-2. **Technical accuracy** — every key, scope, folder/file name, processor, and
-   retention statement matches `js/store.js`, `js/auth.js`, `js/drive.js`,
-   `config.js`, `worker/src/*`, and `worker/wrangler.toml`.
+2. **Technical accuracy** — every key, scope, endpoint, processor, and
+   retention statement matches `js/store.js`, `js/supabase.js`, `js/auth.js`,
+   `js/ai-auth.js`, `config.js`, `worker/src/*`, and `worker/wrangler.toml`.
 3. **Public page** — `privacy.html` stays public, unauthenticated, redirect-free,
    and renders signed out:
    ```sh

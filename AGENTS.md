@@ -47,18 +47,18 @@ Any add, rename, removal, or retention change to `localStorage`, `sessionStorage
 Your Device" and "Data Retention and Deletion" so keys, storage type, purpose,
 and retention match the code exactly.
 
-### 2.2 Authentication and Google Drive
-Any change to OAuth scopes, Drive folder/file names, token storage or lifetime,
-Drive data, or profile fields: update "Optional Google Drive Synchronization".
-Changes affecting Google user data must comply with the Google API Services User
-Data Policy, including Limited Use requirements; keep the Limited Use statement.
-Broader scopes (such as full `drive`) are material.
+### 2.2 Authentication and Pantry Account
+Any change to OAuth providers/scopes, Supabase redirect URLs, token storage or
+lifetime, `pantry_data` fields, or profile fields: update "Optional Pantry
+Account and Cloud Sync". Changes affecting Google user data must comply with the
+Google API Services User Data Policy, including Limited Use requirements; keep
+the Limited Use statement. Broader Google scopes or new providers are material.
 
 ### 2.3 AI and Cloudflare Worker
 Any change to AI prompt data, provider/model, prompt logging or retention, or
 KV/Durable Object data: update "Optional AI Recipe Assistant", "International
 Data Transfers", and "Data Retention and Deletion". AI receives wizard inputs
-only — never saved recipes or Google Drive files. Keep the "no persistent logs
+only — never saved recipes or Pantry account data. Keep the "no persistent logs
 of prompts" statement only if still true.
 
 ### 2.4 Analytics, telemetry, and third parties

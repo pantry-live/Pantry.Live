@@ -13,18 +13,16 @@
     font-src 'self';
     img-src 'self' data:;
     connect-src 'self'
+      https://mpqasknhpcmpbehpegnu.supabase.co
       https://pantry-live-proxy.pantry-live.workers.dev
-      https://accounts.google.com/gsi/
-      https://oauth2.googleapis.com
-      https://openidconnect.googleapis.com
-      https://www.googleapis.com;
+      https://accounts.google.com/gsi/;
     frame-src https://accounts.google.com/gsi/;
     form-action 'self'
   ">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f7f5f1">
   <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121411">
-  <meta name="description" content="Pantry — een eenvoudige, statische receptenapp. Recipes stored in Google Drive.">
+  <meta name="description" content="Pantry — een eenvoudige, statische receptenapp. Recipes stored locally or in your Pantry account.">
   <title>Pantry</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235f7f6b' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7.5 11.5a3.5 3.5 0 1 1 1.2-6.8 4 4 0 0 1 6.6 0 3.5 3.5 0 1 1 1.2 6.8V18h-9v-6.5Z'/%3E%3Cpath d='M7.5 15h9'/%3E%3C/svg%3E">
   <link rel="apple-touch-icon" href="icons/pantry-icon-180.png">
@@ -143,7 +141,7 @@
   </svg>
 
   <!-- Splash / sign-in gate -->
-  <section id="splash" class="splash" aria-labelledby="splash-wordmark">
+  <section id="splash" class="splash" aria-labelledby="splash-wordmark" hidden>
     <button id="splash-button" class="splash__tap" type="button" disabled aria-labelledby="splash-wordmark">
       <span id="splash-slogan" class="splash__slogan" aria-hidden="true"><span data-ref="intro-typed"></span></span>
       <span class="splash__brand">

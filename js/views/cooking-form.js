@@ -121,14 +121,21 @@ export function addPastedRecipe(view) {
   const category = migrateCategory(recipe.category);
   const validCategory = CATEGORY_KEYS.includes(category);
 
-  const saved = store.addRecipe({
-    title: recipe.title,
-    category: validCategory ? category : CATEGORY_FALLBACK,
-    subcategory: validCategory ? resolveFormSubcategory(category, recipe.subcategory) : "",
-    ingredients: recipe.ingredients,
-    steps: recipe.steps,
-    baseServings: parseInt(recipe.servings, 10) || undefined
-  });
+  let saved = null;
+  try {
+    saved = store.addRecipe({
+      title: recipe.title,
+      category: validCategory ? category : CATEGORY_FALLBACK,
+      subcategory: validCategory ? resolveFormSubcategory(category, recipe.subcategory) : "",
+      ingredients: recipe.ingredients,
+      steps: recipe.steps,
+      baseServings: parseInt(recipe.servings, 10) || undefined
+    });
+  } catch (error) {
+    if (button) button.disabled = false;
+    toast(t(error?.code === "data_too_large" ? "errors.dataTooLarge" : "brainstorm.saveFailedToast"), "error");
+    return;
+  }
 
   if (!saved) {
     if (button) button.disabled = false;
@@ -337,9 +344,15 @@ export function saveRecipeForm(form, view) {
   };
 
   const wasEditing = Boolean(view.state.recipeId);
-  const recipe = wasEditing
-    ? store.updateRecipe(view.state.recipeId, fields)
-    : store.addRecipe(fields);
+  let recipe = null;
+  try {
+    recipe = wasEditing
+      ? store.updateRecipe(view.state.recipeId, fields)
+      : store.addRecipe(fields);
+  } catch (error) {
+    showError(t(error?.code === "data_too_large" ? "errors.dataTooLarge" : "common.error"), elements.title);
+    return;
+  }
 
   if (!recipe) {
     showError(t("common.error"), elements.title);

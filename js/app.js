@@ -2,15 +2,15 @@
  * Pantry — bootstrap, authentication gate, navigation, and shared chrome.
  */
 
-import * as auth from "./auth.js";
-import * as drive from "./drive.js";
 import * as store from "./store.js";
+import * as supabase from "./supabase.js";
 import * as cookingView from "./views/cooking.js";
 import * as shoppingView from "./views/shopping.js";
 import * as brainstormView from "./views/brainstorm.js";
 import * as profileView from "./views/profile.js";
 import * as settingsView from "./views/settings.js";
 import { runOnboarding, showTutorial } from "./onboarding.js";
+import { resolveStartMode } from "./startup.js";
 import { detectLanguage, setLanguage, t } from "./i18n.js";
 import { escapeHtml, icon, openModal, confirmDialog, toast } from "./ui.js";
 import { releaseWakeLock } from "./wakelock.js";
@@ -136,27 +136,31 @@ function startIntro() {
   window.setTimeout(step, INTRO_START_DELAY);
 }
 
-/** Load Google Identity Services in the background. Guest mode never waits for it. */
-async function prepareAuth() {
-  try {
-    await auth.init();
-  } catch {
-    /* Sign-in reports its own error from Profile. */
-  }
-}
-
 function splashErrorMessage(error) {
   switch (error?.code) {
     case "auth_denied":
     case "popup_closed":
       return t("errors.authDenied");
+    case "not_tester":
+      return t("errors.notTester");
     case "config_missing":
       return t("splash.configMissing");
     case "gis_unavailable":
       return t("splash.gisUnavailable");
+    case "network_error":
+      return t("errors.network");
     default:
       return t("errors.authFailed");
   }
+}
+
+/** Prefer an active Supabase session, then local mode. */
+async function resolveSession() {
+  if (supabase.isConfigured()) {
+    const profile = await supabase.restoreSession();
+    if (profile) return { profile, mode: "supabase" };
+  }
+  return { profile: null, mode: "guest" };
 }
 
 async function handleSplashClick() {
@@ -167,8 +171,8 @@ async function handleSplashClick() {
   setSplashWarning("");
 
   try {
-    const session = auth.restoreExistingSession();
-    if (!(await openApp(session?.profile || null))) return;
+    const session = await resolveSession();
+    if (!(await openApp(session.profile, session.mode))) return;
   } catch (error) {
     console.error(error);
     setSplashWarning(splashErrorMessage(error));
@@ -182,30 +186,27 @@ async function handleSplashClick() {
 
 /* ----------------------------- App entry -------------------------------- */
 
-async function openApp(profile) {
+async function openApp(profile, mode = "") {
   setSplashDisabled(true);
 
-  const detectedLocale = profile?.locale || auth.getLocale();
+  const detectedLocale = profile?.locale || navigator.language || "en";
   const detectedLanguage = detectLanguage(detectedLocale);
 
   try {
-    if (profile) drive.resetCache();
-    await store.init({ profile, detectedLanguage });
+    await store.init({ profile, detectedLanguage, mode });
   } catch (error) {
     console.error(error);
-
-    if (error?.code === "auth_expired") auth.expireSession();
 
     elements.app.hidden = true;
     elements.splash.hidden = false;
 
     const message = error?.code === "auth_expired"
       ? t("errors.sessionExpired")
-      : error?.code === "invalid_json"
-        ? t("errors.storageCorrupt")
-        : profile
-          ? t("errors.driveLoad")
-          : t("errors.unknownError");
+      : mode === "supabase"
+        ? error?.code === "network_error"
+          ? t("errors.network")
+          : t("errors.accountLoad")
+        : t("errors.unknownError");
 
     setSplashWarning(message);
     return false;
@@ -362,6 +363,11 @@ function handleStoreEvent(event) {
   if (event.type === "save-error") {
     updateOfflineBanner();
 
+    if (event.error?.code === "data_too_large") {
+      toast(t("errors.dataTooLarge"), "error");
+      return;
+    }
+
     if (store.getMode() === "guest") {
       if (!offlineNotified) {
         offlineNotified = true;
@@ -409,10 +415,8 @@ function handleSessionExpired() {
         label: t("common.reauthenticate"),
         onClick: async () => {
           try {
-            auth.expireSession();
-            await auth.signIn();
-            store.retrySave();
-            return true;
+            await supabase.signInWithGoogle();
+            return false;
           } catch (error) {
             toast(splashErrorMessage(error), "error");
             return false;
@@ -454,24 +458,24 @@ async function performSignOut() {
       activeCleanup = null;
     }
 
+    const previousSettings = { ...store.getSettings() };
     cookingView.reset?.();
-    await auth.signOut();
+    if (store.getMode() === "supabase") await supabase.signOut();
     store.destroy();
-    drive.resetCache();
     await releaseWakeLock();
 
     setBackHandler(null);
     offlineNotified = false;
     setSplashWarning("");
 
-    const opened = await openApp(null);
-    if (!opened) {
-      elements.view.innerHTML = "";
-      elements.app.hidden = true;
-      elements.splash.hidden = false;
-      showSplashStatic();
-    }
-
+    await store.init({
+      mode: "guest",
+      detectedLanguage: previousSettings.language || detectLanguage(navigator.language),
+      guestSettings: previousSettings
+    });
+    elements.splash.hidden = true;
+    elements.app.hidden = false;
+    mountCurrent();
     applyChrome();
     toast(t("settings.signedOut"));
   } catch (error) {
@@ -520,13 +524,32 @@ async function boot() {
 
   bindEvents();
   bindKeyboardState();
-  prepareAuth();
 
-  const session = auth.restoreExistingSession();
-  if (wasOpen && (session || store.hasLocalData())) {
+  const redirectError = supabase.consumeAuthRedirectError();
+  const redirectMessage = redirectError ? splashErrorMessage(redirectError) : "";
+  if (redirectMessage) setSplashWarning(redirectMessage);
+
+  const session = await resolveSession();
+  const startMode = resolveStartMode({
+    hasProfile: Boolean(session.profile),
+    wasOpen,
+    hasLocalData: store.hasLocalData()
+  });
+
+  if (startMode !== "intro") {
     showSplashStatic({ ready: false });
-    const opened = await openApp(session?.profile || null);
-    if (!opened) setSplashDisabled(false);
+    const opened = await openApp(session.profile, session.mode);
+    if (!opened) {
+      setSplashDisabled(false);
+      return;
+    }
+    if (redirectMessage) toast(redirectMessage, "error");
+    return;
+  }
+
+  elements.splash.hidden = false;
+  if (redirectMessage) {
+    showSplashStatic();
     return;
   }
 

@@ -1,13 +1,20 @@
 ---
 name: security-review
-description: Use when reviewing or changing rendering, CSP, OAuth, token storage, the Cloudflare Worker, import or ZIP handling, or any external endpoint. Checks Pantry-specific XSS, CSP, token, Worker, and import rules; load global security-baseline for general security practice.
+description: Use when reviewing or changing rendering, CSP, OAuth, token storage, the Cloudflare Worker, import or ZIP handling, or any external endpoint. Checks Pantry-specific XSS, CSP, token, Worker, and import rules, and includes a short general security baseline.
 ---
 
 # Security Review
 
-Pantry-specific pass before finishing a change that touches trust boundaries. For
-general practice (untrusted input, least privilege, secrets, generic errors), load
-global `security-baseline`; this skill lists only project-specific checks.
+Pantry-specific pass before finishing a change that touches trust boundaries. The
+general baseline below is intentionally short; `07-precommit-code-reviewer`
+(Audit 1) and `04-clean-tdd-builder` carry the broader pre-commit and input rules.
+
+## General baseline
+- No secrets in source, logs, errors, test fixtures, or commits; public configuration lives in `config.js`, private values in environment variables.
+- Validate and normalise untrusted input once at the boundary.
+- Apply least privilege to tokens, scopes, files, and network access.
+- Return generic errors to users; keep upstream details and `candidates` out of responses.
+- Never disable authentication or add debug backdoors.
 
 ## Rendering and XSS
 - Every dynamic value inserted as HTML goes through `escapeHtml` (`js/ui.js`);
@@ -25,8 +32,9 @@ grep -rn "innerHTML\|insertAdjacentHTML\|outerHTML\|document.write" js/
   adds `frame-ancestors`, HSTS, and `X-Frame-Options` on Cloudflare Pages.
 
 ## Auth, tokens, and Worker
-- Scopes, token storage, and lifetimes match `docs/ARCHITECTURE.md`; the Gemini
-  API key is Worker-env only; sign-out clears/revokes the Drive token.
+- OAuth clients/scopes, token storage, and lifetimes match `docs/ARCHITECTURE.md`; the Gemini
+  API key is Worker-env only; there is no Drive scope or Drive token; Supabase
+  sign-out clears the local session/cache; the AI ID token stays memory-only.
 - Worker checks: per-IP rate limit before Google/Gemini calls; ID token validation
   (`aud`, `email_verified`) and tester allowlist; prompt length cap and
   wizard-inputs-only; daily quota/attempt window in the Durable Object; errors

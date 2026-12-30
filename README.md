@@ -1,14 +1,14 @@
 # Pantry Live
 
-Pantry Live is a static recipe app with optional Google Drive sync. It has no build step and no dependencies. The only server-side code in this repo is a small Cloudflare Worker that relays built-in AI requests to Google. The rest of the app runs in the browser.
+Pantry Live is a static recipe app with optional Pantry account sync (Supabase). It has no build step. The pinned Supabase SDK is vendored under `vendor/supabase-js/`; the only server-side code in this repo is the small Cloudflare Worker that relays built-in AI requests to Google plus SQL migrations for Supabase. The rest of the app runs in the browser.
 
 The interface is available in **Dutch, English, and German**. On first start, Pantry detects the browser language, suggests it, and asks the user to confirm. The language can be changed later in Settings. Recipe text is never translated automatically.
 
 ## Features
 
-- Local mode with recipes stored in the browser; optional Google sign-in with Drive storage.
-- Guest recipes, categories, and subcategories merge into Drive on first sign-in.
-- Profile screen for account status, sign-in, and sign-out.
+- Local mode with recipes stored in the browser; optional Pantry account with Google sign-in and Supabase sync.
+- Guest recipes, categories, and subcategories merge into your Pantry account on first sign-in without duplicates.
+- Profile screen for account status, sign-in, sign-out, and account/data deletion.
 - Recipe list with search by title or ingredient, category filters, and add/edit/delete.
 - Bulk select, export, and category/subcategory management.
 - Import and export of recipes as text files or ZIP archives.
@@ -23,19 +23,20 @@ The interface is available in **Dutch, English, and German**. On first start, Pa
 
 - A modern browser with ES module support: current Chrome, Edge, Safari, or Firefox.
 - The app served over HTTP(S). Opening `index.html` directly from disk will not work because ES modules require an origin.
-- Optional: a Google OAuth Client ID for Drive sign-in, or the Pantry Worker deployed plus tester-list access for built-in AI.
+- Optional: a Supabase project (Auth + Postgres) and Google OAuth client for Pantry account sync, plus a separate Google OAuth client for built-in AI sign-in and the Pantry Worker deployed with tester-list access.
 
-Without a Google Client ID, local mode still works. Drive sign-in shows a configuration message, and Brainstorm can still use the copy-prompt flow.
+Without the optional configuration, local mode still works. Supabase sign-in shows a configuration message when enabled but misconfigured, and Brainstorm can still use the copy-prompt flow. Supabase sync is off when `supabaseUrl`/`supabaseAnonKey` are empty.
 
 ## Run locally
 
 From this folder:
 
 ```sh
-python3 -m http.server 8002
+npm run serve
 ```
 
-Open <http://localhost:8002>.
+Open <http://127.0.0.1:5500>. Use `127.0.0.1`, not `localhost`: OAuth
+origins and the Worker allowlist match the origin string exactly.
 
 ## Tests
 
@@ -54,20 +55,24 @@ Edit `config.js` in the repository root:
 ```js
 window.PANTRY_CONFIG = {
   googleClientId: "YOUR_GOOGLE_CLIENT_ID.apps.googleusercontent.com",
-  driveFolderName: "Pantry App",
-  driveFileName: "pantry-data.json",
-  workerUrl: "https://pantry-live-proxy.pantry-live.workers.dev"
+  workerUrl: "https://pantry-live-proxy.pantry-live.workers.dev",
+  supabaseUrl: "https://YOUR_PROJECT_REF.supabase.co",
+  supabaseAnonKey: "YOUR_PUBLISHABLE_OR_ANON_KEY"
 };
 ```
 
-If you change `workerUrl`, update `connect-src` in `index.html` to match.
+If you change `workerUrl` or `supabaseUrl`, update `connect-src` in `index.html` and `privacy.html` to match. Never put a Supabase service-role/secret key in `config.js`; only the public publishable/anon key belongs there.
 
-The OAuth client must be a **Web application** client. Add the Pages origin and `http://localhost:8002` as authorized JavaScript origins. See the comments in `config.js` for the exact setup.
+For Supabase, create a project, apply the SQL in `supabase/migrations/`, enable the Google Auth provider, and add `https://YOUR_PROJECT_REF.supabase.co/auth/v1/callback` as the Google OAuth callback. Add the production origin and `http://127.0.0.1:5500` to the Supabase redirect URLs.
 
-The app requests `openid profile` (account name and locale) and `drive.file`
-(only files this app created).
+New Pantry accounts are invite-only during testing. After applying `0003_signup_allowlist.sql`, enable **Authentication → Hooks → Before User Created → Postgres function** `public.before_user_created_hook`, then add approved tester emails in lowercase to `private.signup_allowlist` in the SQL Editor. The table starts empty, so no new account can be created until at least one email is added.
 
-There is no refresh token. The only backend is the optional built-in AI Worker. A session lasts about an hour; the app asks the user to re-authenticate when it expires.
+Use two **Web application** Google OAuth clients when Pantry account sign-in and built-in AI are both enabled:
+
+- **Supabase Auth client**: add `https://YOUR_PROJECT_REF.supabase.co/auth/v1/callback` as an authorized redirect URI; copy its client ID and secret into Supabase **Auth → Providers → Google**.
+- **Built-in AI (GIS) client**: add the Pages origin and `http://127.0.0.1:5500` as authorized JavaScript origins; its client ID is `googleClientId` in `config.js` and `GOOGLE_CLIENT_ID` in `worker/wrangler.toml`.
+
+Both paths use only `openid`, `email`, and `profile`. Do not enable the Google Drive scope. Pantry account sign-in uses Google through Supabase Auth (PKCE); the SDK refreshes the session and persists it in browser storage until sign-out.
 
 ## Deploy to GitHub Pages
 
@@ -75,7 +80,7 @@ There is no refresh token. The only backend is the optional built-in AI Worker. 
 2. Commit and push the files, including `.nojekyll`.
 3. In the repository, open **Settings → Pages**.
 4. Deploy from the `main` branch and the repository root.
-5. Add the Pages URL to the OAuth client's authorized JavaScript origins; for built-in AI, also add it to `ALLOWED_ORIGINS` in `worker/src/index.js` and redeploy the Worker.
+5. Add the Pages URL to the built-in AI OAuth client's authorized JavaScript origins and to the Supabase redirect URLs; for built-in AI, also add it to `ALLOWED_ORIGINS` in `worker/src/index.js` and redeploy the Worker.
 6. Open the Pages URL.
 
 No build step is needed.
@@ -84,22 +89,36 @@ No build step is needed.
 
 GitHub Pages cannot send HTTP response headers, so `frame-ancestors`,
 `X-Frame-Options`, and `Strict-Transport-Security` need Cloudflare Pages, which
-reads `_headers`. Connect the repository, point the domain at it, and keep the
-same OAuth origins; the CSP stays in the `<meta>` tags.
+reads `_headers`. The CSP stays in the `<meta>` tags.
+
+1. In Cloudflare Dashboard, open **Workers & Pages → Create → Pages → Connect to Git** and select this repository.
+2. Leave the build command empty and set the output directory to `/` (there is no build step). Set the production branch to `main`; feature branches get preview URLs automatically.
+3. Open the `*.pages.dev` URL first and verify the headers and manifest:
+   ```sh
+   curl -I https://<project>.pages.dev/
+   curl -I https://<project>.pages.dev/manifest.webmanifest
+   ```
+   Expect `X-Frame-Options: DENY`, `Strict-Transport-Security`, and `Content-Security-Policy: frame-ancestors 'none'`.
+4. Add `pantrycooking.app` under **Custom domains**. Replace any existing DNS records that point the apex at GitHub Pages with the Pages target record Cloudflare shows (apex CNAME flattening or A records). Wait for the certificate to become active.
+5. Recheck `curl -I https://pantrycooking.app/`: responses should no longer contain `x-github-request-id` and must include the `_headers` above. Verify in a browser that `manifest.webmanifest` loads under DevTools → Application → Manifest.
+6. If the preview hostname is used for sign-in or built-in AI, add that exact origin to Supabase redirect URLs and Google OAuth authorized origins. Production origin stays `https://pantrycooking.app`; local origin is `http://127.0.0.1:5500`.
 
 ## How data is stored
 
-Pantry has local mode (browser storage) and optional Drive mode (a file the app
-owns in Google Drive plus a local cache). Signing in merges local recipes into
-Drive without overwriting existing Drive recipes and clears the local copy only
-after the merged data is saved; signing out returns to local mode without
-deleting the Drive file. Keys, token lifetimes, the data shape, and the schema
-are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#storage-and-token-inventory).
+Pantry has local mode (browser storage) and an optional Pantry account (one
+Supabase `pantry_data` row per user protected by RLS, plus a local per-account
+cache). Signing in to a Pantry account merges local guest recipes without
+overwriting account recipes; the guest copy is cleared after a successful save.
+The per-account cache keeps the working copy usable offline and saves retry
+when online. Signing out clears the session and per-account cache and returns
+to local mode without deleting the Supabase row. Keys, token lifetimes, the
+data shape, and the schema are in
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#storage-and-token-inventory).
 
 ## How the app works
 
 - **Start:** tapping the splash screen opens local mode or an existing unexpired session. It never forces a Google login.
-- **Profile:** the chef-hat button opens Profile. In local mode it explains local storage and offers Google sign-in. In Drive mode it shows the account and a sign-out button.
+- **Profile:** the chef-hat button opens Profile. In local mode it explains local storage, offers "Continue with Google", and allows deleting local data. In a Pantry account it shows the account and offers sign-out, account deletion, and data deletion.
 - **Servings:** `baseServings` is always 2. The ingredient scaler changes a quantity only when it appears at the start of an ingredient line. It supports whole numbers, decimals, fractions, mixed fractions, unicode fractions, and simple ranges.
 - **Cooking mode:** shows ingredients first, then steps. Tap the stage or use the Next button. Arrow keys work too. Voice recognition starts only when the microphone button is tapped. English commands: "next", "continue", "forward", "done". Dutch commands: "volgende", "verder", "ga door", "klaar".
 - **Brainstorm with built-in AI:** answer the questions, sign in with Google if needed, and the recipe is generated for you. Review the result before saving.
@@ -130,9 +149,10 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#module-map) for the file and mod
 ## Privacy and security
 
 - No analytics, ads, or tracking by Pantry.
-- Local mode keeps recipes, categories, and settings in the browser.
-- Drive mode stores the same data in a file the app owns in the user's Google Drive.
-- The app can only access Drive files it created with the `drive.file` scope.
+- Local mode keeps recipes, categories, and settings in the browser; the guest copy is cleared after a successful merge into a Pantry account.
+- Pantry account sync stores account identifiers (Supabase/Google id, email, name, locale) and one app-data row in Supabase (EU-hosted project). Account deletion in Profile removes the Supabase user and data and clears local data.
+- Pantry requests only basic Google profile/email scopes (`openid`, `email`, `profile`); Google Drive access is not requested.
+- The vendored Supabase SDK is pinned with a recorded checksum; there are no CDN-loaded libraries.
 - Built-in AI sends the sign-in token and your Brainstorm prompt to the Pantry Worker. The Worker checks the tester list, counts daily requests per account email, and forwards the prompt to Google. Recipes are not sent.
 - The copy-prompt flow does not contact Google from Pantry. The AI chat you choose handles that request under its own terms.
 
@@ -143,14 +163,17 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#module-map) for the file and mod
 - No recipe images, sharing, or multi-user collaboration.
 - No automatic language translation of recipe content.
 - Local data is tied to the browser and device. Clearing browser storage removes it.
-- Drive sync is last-write-wins per file; there is no real-time collaboration.
+- Pantry account sync is last-write-wins per account; there is no real-time collaboration.
+- Imported data is bounded: up to 2 MiB per Pantry account, 300 recipes per import, and 5 MiB per ZIP archive.
+- Google is currently the only Pantry account sign-in provider; Apple and email/password are planned for later.
 - Voice and Wake Lock depend on browser support.
 
 ## Troubleshooting
 
-- **Sign-in does nothing:** check that the OAuth Client ID is set, the current origin is authorized, and third-party cookies or storage are not blocked.
-- **Recipes missing after sign-in:** existing Drive data wins. Local recipes are added, but a Drive recipe with the same title is kept.
-- **Changes not saving to Drive:** the app keeps a local cache and retries. Check the connection and the session.
+- **Sign-in does nothing:** check that the Supabase URL/publishable key is set, the Google provider is enabled, the current origin is authorized (including the Supabase callback URL in Google Cloud), and third-party cookies or storage are not blocked.
+- **Recipes missing after sign-in:** existing account data wins. Local recipes are added, but a recipe with the same title is kept, then the guest copy is cleared.
+- **Changes not saving:** the app keeps a local cache and retries. Check the connection and the session. For a Pantry account, a session expired prompt lets you sign in again. Accounts above the 2 MiB data limit show an import-size error and are not uploaded.
+- **Old Drive backups:** Google Drive sync has been removed. If you still have a `Drive/Pantry App/pantry-data.json` backup, download it from Google Drive and keep it for your records; use Pantry's text/ZIP export and import for manual transfers.
 - **Brainstorm built-in AI fails:** sign in again if the message says your sign-in has expired. If you see a daily-limit message, try again tomorrow. If you see a tester-access message, your account is not on the tester list yet.
 - **Brainstorm save does nothing:** the pasted reply must include a `Title:` line and the `Ingredients:` and `Steps:` sections. Check the preview before saving.
 - **No microphone:** voice recognition is not supported in this browser or microphone access was denied.
