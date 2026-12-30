@@ -56,7 +56,7 @@ and new users of the static web/PWA app.
 - Keep the Cloudflare Worker untouched in Phase 1.
 
 ## What "done" looks like
-- [ ] Google sign-in works from `localhost:8002` and the production host.
+- [ ] Google sign-in works from `http://127.0.0.1:5500` (local verified 2026-12-30) and the production host.
 - [ ] Recipes sync across two devices/browsers for the same account.
 - [ ] Guest data imports into Supabase without duplicates and clears after save.
 - [ ] Offline edits survive and retry; sign-out/sign-in restores data.
@@ -118,7 +118,7 @@ import.
 - Google OAuth: two Google Cloud Web clients: one for Supabase Auth with the
   callback URL (`https://<project-ref>.supabase.co/auth/v1/callback`) and one for
   Google Identity Services (built-in AI only). Add production and
-  `http://localhost:8002` origins. Both paths use only `openid`, `email`, and
+  `http://127.0.0.1:5500` origins. Both paths use only `openid`, `email`, and
   `profile`; no Drive scope is configured.
 
 ## Implementation checklist (micro-tasks)
@@ -128,7 +128,7 @@ import.
 - [x] Write this spec to `docs/SPEC.md`.
 - [x] Create Supabase project (EU region); record URL + anon key in `config.js` (never secrets).
 - [x] Migration `supabase/migrations/0001_pantry_data.sql`: table, RLS policies, `updated_at` trigger, account-deletion RPC (deletes auth user + data for `auth.uid()`).
-- [ ] Google Cloud OAuth clients (Web): Supabase callback/origins and GIS origins for built-in AI; add prod + `localhost:8002` origins; enable Google in Supabase Auth; configure redirect allowlist. (Local sign-in verified; production origin still to add at deploy.)
+- [ ] Google Cloud OAuth clients (Web): Supabase callback/origins and GIS origins for built-in AI; add prod + `http://127.0.0.1:5500` origins; enable Google in Supabase Auth; configure redirect allowlist. (Local sign-in verified 2026-12-30; production origin still to add at deploy.)
 - [x] Vendor pinned supabase-js (keep version + MIT license) under `vendor/supabase-js/`; add empty `supabaseUrl`/`supabaseAnonKey` config flag (empty = feature off).
 
 ### Phase 1 — Legal & security

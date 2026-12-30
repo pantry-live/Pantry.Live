@@ -13,10 +13,18 @@ or changes external accounts on its own: propose each step and wait for approval
 - [ ] Repository connected; production branch configured.
 - [ ] `_headers` at the repository root (`frame-ancestors`, HSTS, `X-Frame-Options`, `Permissions-Policy`).
 - [ ] Custom domain points at Cloudflare Pages; HTTPS active.
-- [ ] OAuth authorized origins include production and `http://localhost:8002`.
+- [ ] OAuth authorized origins include production and `http://127.0.0.1:5500`.
 - [ ] `config.js` has the correct `googleClientId`, `workerUrl`, `supabaseUrl`, and publishable `supabaseAnonKey`.
 - [x] Supabase migrations `0002_pantry_data_security.sql` and `0003_signup_allowlist.sql` are applied to the production project (verified 2026-12-27).
 - [ ] `manifest.webmanifest` loads in the browser application panel.
+
+Status 2026-12-30: `pantrycooking.app` still serves the older `main` build from
+GitHub Pages (`x-github-request-id`, no security headers; stale manifest), so
+the repository `_headers` is not active in production yet. Cut over using the
+Cloudflare Pages steps in `README.md`, then verify headers with `curl -I` and
+the manifest in DevTools → Application → Manifest. Local sign-in works from
+`http://127.0.0.1:5500`; production OAuth origins still need to be confirmed
+after the Pages cutover.
 
 ## Cloudflare Worker
 - [ ] `GEMINI_API_KEY` set with `wrangler secret put` (never committed).

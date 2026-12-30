@@ -32,10 +32,11 @@ Without the optional configuration, local mode still works. Supabase sign-in sho
 From this folder:
 
 ```sh
-python3 -m http.server 8002
+npm run serve
 ```
 
-Open <http://localhost:8002>.
+Open <http://127.0.0.1:5500>. Use `127.0.0.1`, not `localhost`: OAuth
+origins and the Worker allowlist match the origin string exactly.
 
 ## Tests
 
@@ -62,14 +63,14 @@ window.PANTRY_CONFIG = {
 
 If you change `workerUrl` or `supabaseUrl`, update `connect-src` in `index.html` and `privacy.html` to match. Never put a Supabase service-role/secret key in `config.js`; only the public publishable/anon key belongs there.
 
-For Supabase, create a project, apply the SQL in `supabase/migrations/`, enable the Google Auth provider, and add `https://YOUR_PROJECT_REF.supabase.co/auth/v1/callback` as the Google OAuth callback. Add the production origin and `http://localhost:8002` to the Supabase redirect URLs.
+For Supabase, create a project, apply the SQL in `supabase/migrations/`, enable the Google Auth provider, and add `https://YOUR_PROJECT_REF.supabase.co/auth/v1/callback` as the Google OAuth callback. Add the production origin and `http://127.0.0.1:5500` to the Supabase redirect URLs.
 
 New Pantry accounts are invite-only during testing. After applying `0003_signup_allowlist.sql`, enable **Authentication → Hooks → Before User Created → Postgres function** `public.before_user_created_hook`, then add approved tester emails in lowercase to `private.signup_allowlist` in the SQL Editor. The table starts empty, so no new account can be created until at least one email is added.
 
 Use two **Web application** Google OAuth clients when Pantry account sign-in and built-in AI are both enabled:
 
 - **Supabase Auth client**: add `https://YOUR_PROJECT_REF.supabase.co/auth/v1/callback` as an authorized redirect URI; copy its client ID and secret into Supabase **Auth → Providers → Google**.
-- **Built-in AI (GIS) client**: add the Pages origin and `http://localhost:8002` as authorized JavaScript origins; its client ID is `googleClientId` in `config.js` and `GOOGLE_CLIENT_ID` in `worker/wrangler.toml`.
+- **Built-in AI (GIS) client**: add the Pages origin and `http://127.0.0.1:5500` as authorized JavaScript origins; its client ID is `googleClientId` in `config.js` and `GOOGLE_CLIENT_ID` in `worker/wrangler.toml`.
 
 Both paths use only `openid`, `email`, and `profile`. Do not enable the Google Drive scope. Pantry account sign-in uses Google through Supabase Auth (PKCE); the SDK refreshes the session and persists it in browser storage until sign-out.
 
@@ -88,8 +89,19 @@ No build step is needed.
 
 GitHub Pages cannot send HTTP response headers, so `frame-ancestors`,
 `X-Frame-Options`, and `Strict-Transport-Security` need Cloudflare Pages, which
-reads `_headers`. Connect the repository, point the domain at it, and keep the
-same OAuth origins; the CSP stays in the `<meta>` tags.
+reads `_headers`. The CSP stays in the `<meta>` tags.
+
+1. In Cloudflare Dashboard, open **Workers & Pages → Create → Pages → Connect to Git** and select this repository.
+2. Leave the build command empty and set the output directory to `/` (there is no build step). Set the production branch to `main`; feature branches get preview URLs automatically.
+3. Open the `*.pages.dev` URL first and verify the headers and manifest:
+   ```sh
+   curl -I https://<project>.pages.dev/
+   curl -I https://<project>.pages.dev/manifest.webmanifest
+   ```
+   Expect `X-Frame-Options: DENY`, `Strict-Transport-Security`, and `Content-Security-Policy: frame-ancestors 'none'`.
+4. Add `pantrycooking.app` under **Custom domains**. Replace any existing DNS records that point the apex at GitHub Pages with the Pages target record Cloudflare shows (apex CNAME flattening or A records). Wait for the certificate to become active.
+5. Recheck `curl -I https://pantrycooking.app/`: responses should no longer contain `x-github-request-id` and must include the `_headers` above. Verify in a browser that `manifest.webmanifest` loads under DevTools → Application → Manifest.
+6. If the preview hostname is used for sign-in or built-in AI, add that exact origin to Supabase redirect URLs and Google OAuth authorized origins. Production origin stays `https://pantrycooking.app`; local origin is `http://127.0.0.1:5500`.
 
 ## How data is stored
 
