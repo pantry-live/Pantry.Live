@@ -198,6 +198,14 @@ function writeOwner(sub) {
   }
 }
 
+function clearOwner() {
+  try {
+    localStorage.removeItem(GUEST_OWNER_KEY);
+  } catch {
+    /* Ignore. */
+  }
+}
+
 /* ------------------------------ Loading -------------------------------- */
 
 function cancelPendingSave() {
@@ -209,11 +217,12 @@ function cancelPendingSave() {
 
 function initGuest(detectedLanguage = "en", seedSettings = null) {
   const stored = readGuest();
-  const source = stored || (seedSettings ? { settings: seedSettings } : null);
+  const seed = Boolean(seedSettings && !stored);
+  const source = stored || (seed ? { settings: seedSettings } : null);
   const data = normalizeData(source, detectedLanguage);
   let needsWrite = !stored;
 
-  if (seedSettings) {
+  if (seed) {
     data.settings.language = normalizeLanguage(
       seedSettings.language || detectedLanguage || data.settings.language
     );
@@ -225,6 +234,8 @@ function initGuest(detectedLanguage = "en", seedSettings = null) {
   } else if (!data.settings.languageConfirmed) {
     data.settings.language = normalizeLanguage(detectedLanguage || data.settings.language);
   }
+
+  if (!stored) clearOwner();
 
   state = {
     data,
@@ -794,11 +805,7 @@ export function clearLocalData() {
   const language = state?.data?.settings?.language || "en";
   if (state?.profileSub) clearCache(state.profileSub);
   clearGuest();
-  try {
-    localStorage.removeItem(GUEST_OWNER_KEY);
-  } catch {
-    /* Ignore. */
-  }
+  clearOwner();
 
   state = null;
   initGuest(language);

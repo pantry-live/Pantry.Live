@@ -4,10 +4,10 @@ Checklist for preparing a release. It never commits, pushes, opens a PR, deploys
 or changes external accounts on its own: propose each step and wait for approval.
 
 ## Preflight
-- [x] `npm test` passes (160 tests; 2026-12-27).
-- [ ] `privacy-compliance` passes if data flows or legal files changed.
-- [ ] `security-review` passes if rendering, CSP, auth, or Worker changed; secret scan clean.
-- [ ] Review `git status` and `git diff`; do not stage unrelated files.
+- [x] `npm test` passes (164 tests; 2026-12-30).
+- [x] `privacy-compliance` passes if data flows or legal files changed (2026-12-30).
+- [x] `security-review` passes if rendering, CSP, auth, or Worker changed; secret scan clean (2026-12-30).
+- [x] Review `git status` and `git diff`; do not stage unrelated files (2026-12-30).
 
 ## Static site (Cloudflare Pages)
 - [ ] Repository connected; production branch configured.

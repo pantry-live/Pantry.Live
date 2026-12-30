@@ -160,7 +160,7 @@ import.
 - [x] Removed the Google Drive OAuth scope from Google Cloud; only `openid`, `email`, and `profile` remain (2026-12-27).
 
 ### Phase 6 — Verify & rollout
-- [x] `npm test` green (160 tests passing).
+- [x] `npm test` green (164 tests passing).
 - [x] Privacy sync check + accuracy check; CSP/secret scan; `privacy.html` public.
 - [x] Migration `0002_pantry_data_security.sql` written locally with size/object constraints and privilege hardening.
 - [x] Apply migration `0002_pantry_data_security.sql` to the remote Supabase project.

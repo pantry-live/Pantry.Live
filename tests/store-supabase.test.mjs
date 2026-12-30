@@ -393,6 +393,31 @@ test("adding recipes atomically rejects data over the account size limit", async
   assert.equal(store.getRecipes().length, 0);
 });
 
+test("guest init keeps stored guest data and clears stale ownership for a fresh guest", async () => {
+  fresh();
+  localStorage.setItem("pantry.guest.v1", JSON.stringify(dataWith([recipe("g1", "Existing Guest")])));
+  localStorage.setItem("pantry.guest.owner.v1", "other-account");
+
+  await store.init({
+    mode: "guest",
+    detectedLanguage: "de",
+    guestSettings: { language: "nl", units: "us", languageConfirmed: true, welcomeSeen: true, tutorialSeen: true }
+  });
+  assert.equal(store.getSettings().language, "en");
+  assert.equal(store.getRecipes()[0].title, "Existing Guest");
+  assert.equal(localStorage.getItem("pantry.guest.owner.v1"), "other-account");
+
+  fresh();
+  localStorage.setItem("pantry.guest.owner.v1", "other-account");
+  await store.init({
+    mode: "guest",
+    detectedLanguage: "de",
+    guestSettings: { language: "nl", units: "us", languageConfirmed: true, welcomeSeen: true, tutorialSeen: true }
+  });
+  assert.equal(store.getSettings().language, "nl");
+  assert.equal(localStorage.getItem("pantry.guest.owner.v1"), null);
+});
+
 test("adding or editing a single recipe rejects data over the account size limit", async () => {
   fresh();
   const fake = createFakeClient({ row: { user_id: PROFILE.sub, data: dataWith([]) } });
