@@ -1,7 +1,7 @@
 {
   "name": "Pantry",
   "short_name": "Pantry",
-  "description": "A simple recipe app with optional Google Drive sync and an optional AI recipe assistant.",
+  "description": "A simple recipe app with optional Pantry account sync and an optional AI recipe assistant.",
   "lang": "en",
   "start_url": "./index.html",
   "scope": "./",

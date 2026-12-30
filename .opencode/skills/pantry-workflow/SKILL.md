@@ -1,6 +1,6 @@
 ---
 name: pantry-workflow
-description: Use when planning, implementing, verifying, or finishing any Pantry Live change. Covers Pantry-specific triggers, tests, and definition of done; load global project-workflow for the general process.
+description: Use when planning, implementing, verifying, or finishing any Pantry Live change. Covers Pantry-specific triggers, tests, and definition of done; load the global workflow skill matching the current phase for general process.
 ---
 
 # Pantry Workflow
@@ -8,9 +8,16 @@ description: Use when planning, implementing, verifying, or finishing any Pantry
 Start here for every task. `AGENTS.md` is binding and wins on any conflict; facts
 live in `docs/ARCHITECTURE.md`, `docs/THREAT-MODEL.md`, `docs/RELEASE.md`.
 
-Load global skills for general practice: `project-workflow` (process, approval
-gates, self-review, handover), `coding-principles` (minimal surgical changes),
-and `security-baseline` (secrets, untrusted input, least privilege).
+Load the global workflow skill for the current phase: `01-design-and-plan`
+(requirements and spec gate), `03-isolated-workspace` (branch/worktree),
+`04-clean-tdd-builder` (test-first, minimal changes), `05-surgical-refactor`
+(behaviour-preserving cleanup), `06-systematic-debugging` (when any check
+fails), `07-precommit-code-reviewer` (pre-commit audit), and
+`08-verify-and-ship` (final checks and local commits). Use
+`02-repo-onboarding-and-setup` only when auditing or bootstrapping the repo.
+
+`AGENTS.md`, this skill, and Pantry's docs override any conflicting convention in
+the global skills (for example their `docs/SPEC.md` / `docs/PLAN.md` expectations).
 
 ## Pantry rules
 - Static first: no framework, bundler, or runtime dependency; a runtime

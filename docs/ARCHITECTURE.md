@@ -8,8 +8,8 @@ in `AGENTS.md`; agent skills live in `.opencode/skills/`.
   dependency. The only vendored library is the pinned Supabase SDK under
   `vendor/supabase-js/` (see `docs/adr/0001-vendored-supabase-sdk.md`).
 - **Optional backends.** Supabase (Auth + Postgres) provides optional Pantry
-  accounts; the Cloudflare Worker relays built-in AI only. Guest, local mode, and
-  Drive mode work without the Worker; the Supabase SDK is lazy-loaded only when
+  accounts; the Cloudflare Worker relays built-in AI only. Guest/local mode works
+  without either; the Supabase SDK is lazy-loaded only when
   `supabaseUrl`/`supabaseAnonKey` are configured.
 - **Privacy by default.** No analytics, ads, or trackers; only documented
   processors (Supabase, Google, Cloudflare) and CSP origins.
@@ -20,23 +20,30 @@ in `AGENTS.md`; agent skills live in `.opencode/skills/`.
 | --- | --- | --- | --- |
 | Guest | `localStorage` (`pantry.guest.v1`) | none | none |
 | Pantry account | Supabase `public.pantry_data` row per user | cache (`pantry.cache.v1.<user-id>`) | Google via Supabase Auth (PKCE); SDK session in `localStorage` |
-| Drive (transitional) | Google Drive `Pantry App/pantry-data.json` | cache (`pantry.cache.v1.<sub>`) | OAuth token in `sessionStorage` |
+
+New Pantry accounts are gated by the Supabase **Before User Created** Postgres
+hook `public.before_user_created_hook`, which checks the email against
+`private.signup_allowlist`. The table starts empty, is not exposed through the
+Data API, and is read only by the security-definer hook; only
+`supabase_auth_admin` can execute it. If the email is not listed, Supabase
+refuses sign-up and no `auth.users` or `pantry_data` row is created.
 
 Signing in to a Pantry account merges guest recipes (same account or no prior
-owner) without overwriting account recipes; signing out returns to local mode
-without deleting the account row. Drive mode remains available during the
-transition; its "Move to a Pantry account" action reads the Drive file through
-Drive mode, merges it into Supabase, and never modifies or deletes the Drive
-file. Signing in merges guest recipes into Drive without overwriting Drive
-recipes; signing out returns to guest mode without deleting the Drive file.
+owner) without overwriting account recipes. For a new account, completed guest
+onboarding and UI preferences are adopted and saved; existing account settings
+win. The guest copy is cleared after the merged document saves successfully;
+account data is never mirrored into guest storage. Signing out clears the
+Supabase session and per-account cache and returns to local mode without
+deleting the account row. Google Drive sync has been removed; text and ZIP
+import/export remain the manual transfer path.
 
 ## Module map
 | Layer | Files | Responsibility |
 | --- | --- | --- |
-| Bootstrap | `js/app.js` | Splash, session restore, routing, chrome, offline banner, sign-out |
+| Bootstrap | `js/app.js`, `js/startup.js` | Splash/session start decision, routing, chrome, offline banner, sign-out |
 | Views | `js/views/*.js` | Render a tab/screen; return cleanup. Coordinators compose `cooking-*.js`, `brainstorm-*.js` |
-| State | `js/store.js` | Normalization, mutations, guest/Supabase/Drive persistence, merge, offline retry |
-| I/O | `js/supabase.js`, `js/drive.js`, `js/auth.js`, `js/ai-auth.js` | Supabase Auth/PostgREST, Drive API, Google Identity Services (Drive token), AI ID token |
+| State | `js/store.js` | Normalization, mutations, guest/Supabase persistence, merge, offline retry |
+| I/O | `js/supabase.js`, `js/auth.js`, `js/ai-auth.js` | Supabase Auth/PostgREST, public config helpers, Google Identity Services (AI ID token) |
 | Domain | `js/recipe.js`, `js/importer.js`, `js/exchange.js`, `js/keywords.js` | Scaling, search, text/ZIP import/export, keyword sorting |
 | Content | `js/i18n.js`, `js/i18n/**`, `js/manual.js`, `legal/*` | UI strings, tutorial/manual, full policy fragments |
 | Presentation | `js/ui.js`, `js/recipe-preview.js`, `css/styles.css` | Modals, toasts, escaping, icons, previews, styles |
@@ -50,14 +57,16 @@ each other; within a tab the coordinator may compose sibling modules. I/O module
 must not import views or the store (the store imports them).
 
 ## Boot and navigation
-1. `index.html` loads `config.js`, Google Identity Services, then `js/app.js`.
-2. `boot()` detects language and restores a session asynchronously, preferring a
-   Supabase session when configured, then Drive, then guest. It opens the app
-   when this tab was already open, otherwise it shows the splash.
-3. `openApp(profile, mode)` initializes the store (guest, Supabase, or Drive) and
-   runs onboarding. Supabase Auth redirects back to the current page; a pending
-   sessionStorage intent (`signin` or `import-drive`, 10-minute TTL) is consumed
-   during store init and reported as a toast.
+1. `index.html` loads `config.js`, Google Identity Services (for built-in AI
+   sign-in), then `js/app.js`.
+2. `boot()` detects language, consumes any OAuth redirect error from the URL,
+   and restores a session asynchronously, preferring Supabase when configured.
+   An active Supabase session opens the app directly even on a cold start.
+   Otherwise the app opens directly in guest mode only when this tab was already
+   open and has local data; all other cases show the splash. Allowlist
+   rejections are shown as a localized warning/toast.
+3. `openApp(profile, mode)` initializes the store (guest or Supabase) and runs
+   onboarding. Supabase Auth redirects back to the current page.
 4. Navigation is a tab/screen switch in `app.js`; each view exports
    `render(container, ctx)` and may return a cleanup function.
 
@@ -65,59 +74,62 @@ must not import views or the store (the store imports them).
 - **Load:** guest reads `pantry.guest.v1`, normalizes, installs state. Supabase
   reads the user's `pantry_data` row (RLS `auth.uid() = user_id`); the store
   reconciles it with that user's cache by `updatedAt` and pushes the cache when
-  newer. If the remote load fails, cached data is used and marked offline. Drive
-  calls `drive.loadData()` to find/create the folder and file; the store
-  reconciles it with the cache by `updatedAt` and pushes local data when newer.
-- **Save:** every mutation updates `state.data`, writes the guest copy immediately,
-  and schedules a debounced save. Supabase saves upsert `{ user_id, data }` and
-  Drive saves write the Drive file; both write the per-account cache, retry on
-  change or when online, are marked offline on failure, and `flush()` writes
-  before sign-out or `pagehide`.
-- **Sign-in merge:** local recipes merge when the same account (or no prior owner)
-  signs in; duplicates are skipped by id and normalized title.
+  newer. If the remote load fails and a cache exists, cached data is used and
+  marked offline.
+- **Save:** every mutation updates `state.data` and schedules a debounced save.
+  Guest mutations write `pantry.guest.v1` immediately; Supabase mutations write
+  only the per-account cache and upsert `{ user_id, data }`. Supabase saves retry
+  on change or when online, are marked offline on transient failure, and
+  `flush()` writes before sign-out or `pagehide`. Documents over 2 MiB serialized
+  JSON are rejected client-side and by the database.
+- **Sign-in merge:** local guest recipes merge when the same account (or no prior
+  owner) signs in; duplicates are skipped by id and normalized title.
   `pantry.guest.owner.v1` stores the account subject (Supabase user id, or a
-  Google subject for legacy/local Drive data) so guest data is not mixed between
-  accounts. Drive stays authoritative in Drive mode; Supabase row stays
-  authoritative in Supabase mode.
-- **Drive import:** the Drive-mode "Move to a Pantry account" button flushes the
-  Drive save, starts Supabase Google OAuth with the `import-drive` intent, then
-  reads the existing Drive file through `drive.readExistingData()` (GET only),
-  verifies the Google subject matches, merges, and upserts. The Drive file is
-  never modified or deleted.
+  legacy Google subject from earlier builds) so guest data is not mixed between
+  accounts. The Supabase row stays authoritative in account mode; guest data is
+  cleared only after the merged save succeeds.
+- **Sign-out:** saves pending changes (with confirmation if the save fails),
+  signs out device-locally, clears the per-account cache, and opens a fresh guest
+  session. The Supabase row is kept.
 - **Account deletion:** `supabase.deleteAccount()` calls the `delete_my_account`
   RPC (deletes the caller's `auth.users` row; `pantry_data` cascades), signs out,
-  and the profile view clears local data.
+  and the profile view clears local cache and guest data.
 - **Built-in AI:** `js/ai-auth.js` obtains a Google ID token (memory only).
   `js/brainstorm-api.js` builds a prompt from wizard inputs only (never saved
-  recipes or Drive files) and POSTs it with the token in `Authorization`. The
-  Worker rate-limits by IP, validates the token, checks the tester allowlist,
+  recipes or Pantry account data) and POSTs it with the token in `Authorization`.
+  The Worker rate-limits by IP, validates the token, checks the tester allowlist,
   reserves a daily quota slot, forwards to Gemini, validates the response against
   a JSON schema, and returns a normalized recipe (normalized again on the client).
 
 ## Storage and token inventory
 | Key | Storage | Purpose | Retention |
 | --- | --- | --- | --- |
-| `pantry.guest.v1` | `localStorage` | Guest data; also mirrors Supabase/Drive data locally | Until cleared or storage removed |
-| `pantry.guest.owner.v1` | `localStorage` | Account subject that owned the local copy | Until cleared |
-| `pantry.cache.v1.<account-id>` | `localStorage` | Supabase or Drive cache per account | Cleared on sign-out/destroy/account deletion |
+| `pantry.guest.v1` | `localStorage` | Guest working data when signed out | Cleared after successful account merge, data deletion, or storage removal |
+| `pantry.guest.owner.v1` | `localStorage` | Account subject that owned the local guest copy (merge guard) | Cleared on data/account deletion or storage removal |
+| `pantry.cache.v1.<account-id>` | `localStorage` | Supabase per-account local cache | Cleared on sign-out/destroy/account deletion |
 | `sb-mpqasknhpcmpbehpegnu-auth-token` | `localStorage` | Supabase session (access/refresh token, expiry, user) | Until sign-out/expiry/cleared |
 | `sb-mpqasknhpcmpbehpegnu-auth-token-code-verifier` (and derived PKCE flow keys) | `localStorage` | Temporary Supabase PKCE verifier | Removed after sign-in attempt |
-| `pantry.session.v1` | `sessionStorage` | Drive access token, expiry, profile | ~1 hour; cleared on session end/sign-out |
-| `pantry.supabase.intent.v1` | `sessionStorage` | Pending Supabase sign-in intent + timestamp | 10-minute TTL; consumed/cleared |
 | `pantry_session_open` | `sessionStorage` | Marks an app session for splash behavior | Session |
 | AI ID token | memory | Built-in AI authentication | ~1 hour, never persisted |
 
 ## Security posture
-- **CSP** lives in `<meta>` in `index.html` (Google GSI, Worker, Google APIs,
-  Supabase project origin) and `privacy.html` (self + Supabase origin, same
-  `script-src 'self'`). `_headers` adds `frame-ancestors`, HSTS,
-  `X-Frame-Options`, and `Permissions-Policy` on Cloudflare Pages.
-- **OAuth scopes**: Supabase Google sign-in uses basic profile/email; Drive mode
-  uses `openid profile https://www.googleapis.com/auth/drive.file`.
+- **CSP** lives in `<meta>` in `index.html` (Google GSI, Worker, Supabase project
+  origin) and `privacy.html` (self + Supabase origin, same `script-src 'self'`).
+  `_headers` adds `frame-ancestors`, HSTS, `X-Frame-Options`, and
+  `Permissions-Policy` on Cloudflare Pages.
+- **OAuth clients and scopes**: two Google Cloud Web clients are used: one for
+  Supabase Auth (callback URL; basic `openid`/`email`/`profile`) and one for
+  Google Identity Services (JavaScript origins; ID token only for built-in AI).
+  No Drive scope is configured; Drive sync has been removed.
 - **Supabase controls**: RLS on `pantry_data` for `select/insert/update/delete`
-  with `auth.uid() = user_id`; `updated_at` trigger; account deletion only via
-  authenticated `delete_my_account()` RPC (execute revoked from `public`/`anon`);
+  with `auth.uid() = user_id`; `updated_at` trigger; `data` must be a JSON object
+  of at most 2 MiB serialized; account deletion only via authenticated
+  `delete_my_account()` RPC (execute revoked from `public`/`anon`); helper
+  function execute privileges revoked; new sign-ups gated by the
+  `before_user_created_hook` allowlist (table in `private`, no API grants);
   publishable key only in `config.js`; no service-role key in the client.
+- **Import limits**: archives up to 5 MiB, 500 entries, 512 KiB per entry, 1.5 MiB
+  total uncompressed, and 300 recipes per import.
 - **Worker controls**: per-IP rate limit, token audience + verified email,
   tester allowlist, prompt length cap, per-account daily quota and attempt
   window, upstream timeout/retry, generic errors, no prompt logging.
@@ -184,10 +196,11 @@ must not import views or the store (the store imports them).
 - No framework, bundler, or CDN-loaded runtime dependency; navigation stays a
   tab/screen switch. The pinned, checksummed Supabase SDK in `vendor/supabase-js/`
   is the only vendored exception (ADR 0001).
-- Built-in AI receives wizard inputs only — never saved recipes, Pantry account
-  data, or Drive files.
+- Built-in AI receives wizard inputs only — never saved recipes or Pantry account
+  data.
 - Supabase rows and caches stay per-user; the owner guard prevents merging local
-  data across different accounts.
+  data across different accounts, and account data is never mirrored into guest
+  storage.
 - `privacy.html` stays public, unauthenticated, and renderable while signed out.
 - Full legal text stays in `legal/`; all three locale files stay in sync.
 - No new external origin without a CSP change and a policy update.

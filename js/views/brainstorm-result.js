@@ -282,13 +282,20 @@ function addRecipeToPantry(root, recipe, answers, button, ctx) {
 
   const category = resolveRecipeCategory(answers?.mealType);
 
-  const saved = store.addRecipe({
-    title: recipe.title,
-    category,
-    subcategory: "",
-    ingredients: recipe.ingredients,
-    steps: recipe.steps
-  });
+  let saved = null;
+  try {
+    saved = store.addRecipe({
+      title: recipe.title,
+      category,
+      subcategory: "",
+      ingredients: recipe.ingredients,
+      steps: recipe.steps
+    });
+  } catch (error) {
+    if (button) button.disabled = false;
+    toast(t(error?.code === "data_too_large" ? "errors.dataTooLarge" : "brainstorm.saveFailedToast"), "error");
+    return;
+  }
 
   if (!saved) {
     if (button) button.disabled = false;

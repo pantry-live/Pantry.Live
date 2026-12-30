@@ -1,6 +1,6 @@
 /*
  * Pantry: sign-in for the built-in AI feature.
- * Separate from the Drive sign-in in auth.js. The Google ID token is kept
+ * Separate from the Pantry account session. The Google ID token is kept
  * in memory only, never in browser storage.
  */
 

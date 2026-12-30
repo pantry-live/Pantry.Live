@@ -99,7 +99,7 @@ export async function shareRecipeText(recipe) {
   }
 }
 
-/** Download recipes as a ZIP of text files. Saved to the device, not to Drive. */
+/** Download recipes as a ZIP of text files. Saved to the device. */
 export function exportRecipes(recipes, { downloadName = "" } = {}) {
   const blob = buildRecipeZip(recipes);
   const url = URL.createObjectURL(blob);

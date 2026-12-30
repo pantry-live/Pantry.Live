@@ -15,9 +15,7 @@ const LOCAL_KEYS = [
   "pantry.guest.owner.v1",
   "pantry.cache.v1.",
   "sb-mpqasknhpcmpbehpegnu-auth-token",
-  "pantry.session.v1",
-  "pantry_session_open",
-  "pantry.supabase.intent.v1"
+  "pantry_session_open"
 ];
 
 test("privacy policy files have the same section ids in the same order", () => {
@@ -30,7 +28,6 @@ test("privacy policy files have the same section ids in the same order", () => {
     "overview",
     "local-data",
     "pantry-account",
-    "google-drive",
     "ai-assistant",
     "legal-basis",
     "international-transfers",
@@ -48,10 +45,13 @@ test("privacy policy files share the same effective date and cover the backend",
     const html = read(path);
     const meta = html.match(/class="legal-doc__meta">([^<]+)</)?.[1] || "";
 
-    assert.match(meta, /23/, `${language} effective day missing`);
+    assert.match(meta, /27/, `${language} effective day missing`);
     assert.match(meta, /2026/, `${language} effective year missing`);
     assert.match(html, /Supabase/, `${language} policy must name Supabase`);
     assert.match(html, /Limited Use/, `${language} policy must keep Limited Use`);
+    assert.match(html, /private\.signup_allowlist/, `${language} policy must disclose the tester allowlist`);
+    assert.doesNotMatch(html, /Google Drive|drive\.file|pantry\.session\.v1|intent\.v1/,
+      `${language} policy must not mention removed Drive storage`);
 
     for (const key of LOCAL_KEYS) {
       assert.ok(html.includes(key), `${language} policy must list ${key}`);

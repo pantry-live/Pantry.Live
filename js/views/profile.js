@@ -2,9 +2,7 @@
  * Pantry — profile hub: account, your data, Brainstorm, and Settings.
  */
 
-import * as auth from "../auth.js";
 import * as store from "../store.js";
-import * as drive from "../drive.js";
 import * as supabase from "../supabase.js";
 import { escapeHtml, icon, confirmDialog, toast } from "../ui.js";
 import { t } from "../i18n.js";
@@ -12,8 +10,6 @@ import { exportRecipes } from "../exchange.js";
 import { importFile } from "../importer.js";
 import { hasConnection } from "../brainstorm-api.js";
 import { clearAiSession } from "../ai-auth.js";
-
-const DELETE_DATA_ENABLED = false;
 
 export function render(root, ctx) {
   ctx.setBack(() => ctx.closeScreen());
@@ -78,15 +74,11 @@ export function render(root, ctx) {
           <button
             class="settings-row settings-row--button settings-row--danger"
             type="button"
-            data-action="delete-data"
-            ${canDeleteAccount || DELETE_DATA_ENABLED ? "" : 'disabled aria-disabled="true"'}>
+            data-action="delete-data">
             <span class="settings-row__text">
               <span class="settings-row__title">${escapeHtml(t(canDeleteAccount
                 ? "profile.deleteAccount"
                 : "profile.deleteData"))}</span>
-              ${canDeleteAccount || DELETE_DATA_ENABLED ? "" : `
-                <span class="settings-row__desc">${escapeHtml(t("profile.deleteDataSoon"))}</span>
-              `}
             </span>
             <span class="settings-row__control" aria-hidden="true">${icon("trash")}</span>
           </button>
@@ -113,13 +105,11 @@ export function render(root, ctx) {
       ctx.openScreen("settings");
     } else if (action === "disconnect-brainstorm") {
       handleDisconnectBrainstorm(ctx);
-    } else if (action === "import-drive") {
-      handleMoveToSupabase(event.target.closest("[data-action]"));
     } else if (action === "import") {
       handleImport();
     } else if (action === "export") {
       handleExport();
-    } else if (action === "delete-data" && (canDeleteAccount || DELETE_DATA_ENABLED)) {
+    } else if (action === "delete-data") {
       if (canDeleteAccount) handleDeleteAccount(ctx);
       else handleDeleteData(ctx);
     }
@@ -160,6 +150,18 @@ function handleExport() {
   }
 }
 
+function importErrorMessage(error) {
+  const message = String(error?.message || "");
+  if (
+    error?.code === "data_too_large" ||
+    /file-too-large|zip-too-large|zip-entry-too-large|zip-too-many-entries/.test(message)
+  ) {
+    return t("settings.importTooLarge");
+  }
+  if (/too-many-recipes/.test(message)) return t("settings.importTooMany");
+  return t("settings.importError");
+}
+
 function handleImport() {
   const input = document.createElement("input");
   input.type = "file";
@@ -181,7 +183,7 @@ function handleImport() {
       );
     } catch (error) {
       console.error(error);
-      toast(t("settings.importError"), "error");
+      toast(importErrorMessage(error), "error");
     }
   });
 
@@ -200,19 +202,8 @@ async function handleDeleteData(ctx) {
   if (!confirmed) return;
 
   try {
-    if (store.getMode() === "drive") {
-      const config = auth.getConfig();
-      await drive.deleteDataFile({
-        folderName: config.driveFolderName,
-        fileName: config.driveFileName
-      });
-      store.clearLocalData();
-      await ctx.signOut();
-    } else {
-      store.clearLocalData();
-      ctx.rerender();
-    }
-
+    store.clearLocalData();
+    ctx.rerender();
     toast(t("profile.deleteDataDone"), "success");
   } catch (error) {
     console.error(error);
@@ -261,7 +252,7 @@ async function handleSupabaseSignIn(button) {
   if (button) button.disabled = true;
 
   try {
-    await supabase.signInWithGoogle("signin");
+    await supabase.signInWithGoogle();
   } catch (error) {
     console.error(error);
     toast(supabaseAuthMessage(error), "error");
@@ -270,39 +261,24 @@ async function handleSupabaseSignIn(button) {
   }
 }
 
-async function handleMoveToSupabase(button) {
-  if (button?.disabled) return;
-  if (button) button.disabled = true;
-
-  try {
-    const saved = await store.flush();
-    if (!saved) {
-      toast(t("profile.moveNeedsSave"), "error");
-      return;
-    }
-    await supabase.signInWithGoogle("import-drive");
-  } catch (error) {
-    console.error(error);
-    toast(supabaseAuthMessage(error), "error");
-  } finally {
-    if (button?.isConnected) button.disabled = false;
-  }
-}
-
-function accountLabel(name, badge, hint, actionTitle, { danger = false } = {}) {
+function accountLabel(name, badge, hint, actionTitle = null, { danger = false } = {}) {
+  const tag = actionTitle ? "button" : "div";
+  const buttonAttrs = actionTitle
+    ? ` type="button" data-action="${actionTitle.action}"`
+    : "";
+  const rowClass = `settings-row account-row${danger ? " settings-row--danger" : ""}${actionTitle ? " settings-row--button" : ""}`;
   return `
-    <button class="settings-row settings-row--button account-row${danger ? " settings-row--danger" : ""}"
-      type="button" data-action="${actionTitle.action}">
+    <${tag} class="${rowClass}"${buttonAttrs}>
       <span class="settings-row__text">
         <span class="account-name">
           ${icon("user")}
           <span>${escapeHtml(name)}</span>
-          <span class="badge">${escapeHtml(badge)}</span>
         </span>
         <span class="settings-row__desc">${escapeHtml(hint)}</span>
-        <span class="settings-row__title">${escapeHtml(actionTitle.label)}</span>
+        ${actionTitle ? `<span class="settings-row__title">${escapeHtml(actionTitle.label)}</span>` : ""}
       </span>
-    </button>
+      <span class="badge account-row__badge">${escapeHtml(badge)}</span>
+    </${tag}>
   `;
 }
 
@@ -317,70 +293,29 @@ function supabaseAccountHtml(profile) {
       ${accountLabel(name, t("profile.supabaseBadge"), hint, {
         action: "sign-out",
         label: t("profile.signOut")
-      })}
-    </section>
-  `;
-}
-
-function driveAccountHtml(supabaseEnabled) {
-  const profile = auth.getProfile();
-  const name = profile?.name || t("profile.googleAccount");
-
-  return `
-    <section class="settings-card" aria-label="${escapeHtml(t("profile.title"))}">
-      ${accountLabel(name, t("profile.driveBadge"), t("profile.driveHint"), {
-        action: "sign-out",
-        label: t("profile.signOut")
       }, { danger: true })}
-      ${supabaseEnabled ? `
-        <button class="settings-row settings-row--button" type="button" data-action="import-drive">
-          <span class="settings-row__text">
-            <span class="settings-row__title">${escapeHtml(t("profile.moveToSupabase"))}</span>
-            <span class="settings-row__desc">${escapeHtml(t("profile.moveToSupabaseHint"))}</span>
-          </span>
-          <span class="settings-row__control" aria-hidden="true">${icon("arrow-right")}</span>
-        </button>
-      ` : ""}
     </section>
   `;
 }
 
-function guestAccountHtml(supabaseEnabled) {
-  if (!supabaseEnabled) {
-    return `
-      <section class="settings-card" aria-label="${escapeHtml(t("profile.title"))}">
-        ${accountLabel(t("profile.guestName"), t("profile.guestBadge"), t("profile.guestHint"), {
-          action: "sign-in",
-          label: t("profile.signIn")
-        })}
-      </section>
-    `;
-  }
+function guestAccountHtml() {
+  const enabled = store.isSupabaseEnabled();
+  const hint = enabled ? t("profile.guestHint") : t("profile.guestLocalHint");
+  const action = enabled
+    ? { action: "supabase-sign-in", label: t("profile.signIn") }
+    : null;
 
   return `
     <section class="settings-card" aria-label="${escapeHtml(t("profile.title"))}">
-      ${accountLabel(t("profile.guestName"), t("profile.guestBadge"), t("profile.guestHint"), {
-        action: "supabase-sign-in",
-        label: t("profile.signIn")
-      })}
-      <button class="settings-row settings-row--button" type="button" data-action="drive-sign-in">
-        <span class="settings-row__text">
-          <span class="settings-row__title">${escapeHtml(t("profile.driveSignIn"))}</span>
-          <span class="settings-row__desc">${escapeHtml(t("profile.driveSignInHint"))}</span>
-        </span>
-        <span class="settings-row__control" aria-hidden="true">${icon("arrow-right")}</span>
-      </button>
+      ${accountLabel(t("profile.guestName"), t("profile.guestBadge"), hint, action)}
     </section>
   `;
 }
 
 export function accountHtml() {
-  const mode = store.getMode();
-  const supabaseEnabled = store.isSupabaseEnabled();
-
-  if (mode === "supabase") return supabaseAccountHtml(store.getProfile());
-  if (mode === "drive") return driveAccountHtml(supabaseEnabled);
-  return guestAccountHtml(supabaseEnabled);
+  return store.getMode() === "supabase"
+    ? supabaseAccountHtml(store.getProfile())
+    : guestAccountHtml();
 }
 
 /** Wires the sign-in and sign-out buttons inside a root element. */
@@ -392,52 +327,14 @@ export function bindAccountActions(root, ctx) {
       handleSignOut(ctx);
     } else if (action === "supabase-sign-in") {
       await handleSupabaseSignIn(event.target.closest("[data-action]"));
-    } else if (action === "drive-sign-in" || action === "sign-in") {
-      await handleSignIn(event.target.closest("[data-action]"), ctx);
     }
   });
 }
 
-async function handleSignIn(button, ctx) {
-  if (button?.disabled) return;
-  if (button) button.disabled = true;
-
-  try {
-    const session = await auth.signIn();
-    const result = await store.login(session.profile);
-
-    ctx.updateChrome();
-    ctx.rerender();
-
-    if (result.saved) toast(t("profile.signedIn"), "success");
-    else toast(t("profile.signedInUnsaved"), "error");
-  } catch (error) {
-    console.error(error);
-
-    switch (error?.code) {
-      case "auth_denied":
-      case "popup_closed":
-        toast(t("errors.authDenied"), "error");
-        break;
-      case "config_missing":
-        toast(t("splash.configMissing"), "error");
-        break;
-      case "gis_unavailable":
-        toast(t("splash.gisUnavailable"), "error");
-        break;
-      default:
-        toast(t("errors.authFailed"), "error");
-    }
-  } finally {
-    if (button?.isConnected) button.disabled = false;
-  }
-}
-
 async function handleSignOut(ctx) {
-  const isSupabase = store.getMode() === "supabase";
   const confirmed = await confirmDialog({
     title: t("profile.signOutTitle"),
-    message: t(isSupabase ? "profile.signOutAccountText" : "profile.signOutText"),
+    message: t("profile.signOutAccountText"),
     confirmLabel: t("profile.signOut"),
     cancelLabel: t("common.cancel"),
     danger: true

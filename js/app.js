@@ -2,8 +2,6 @@
  * Pantry — bootstrap, authentication gate, navigation, and shared chrome.
  */
 
-import * as auth from "./auth.js";
-import * as drive from "./drive.js";
 import * as store from "./store.js";
 import * as supabase from "./supabase.js";
 import * as cookingView from "./views/cooking.js";
@@ -12,6 +10,7 @@ import * as brainstormView from "./views/brainstorm.js";
 import * as profileView from "./views/profile.js";
 import * as settingsView from "./views/settings.js";
 import { runOnboarding, showTutorial } from "./onboarding.js";
+import { resolveStartMode } from "./startup.js";
 import { detectLanguage, setLanguage, t } from "./i18n.js";
 import { escapeHtml, icon, openModal, confirmDialog, toast } from "./ui.js";
 import { releaseWakeLock } from "./wakelock.js";
@@ -137,20 +136,13 @@ function startIntro() {
   window.setTimeout(step, INTRO_START_DELAY);
 }
 
-/** Load Google Identity Services in the background. Guest mode never waits for it. */
-async function prepareAuth() {
-  try {
-    await auth.init();
-  } catch {
-    /* Sign-in reports its own error from Profile. */
-  }
-}
-
 function splashErrorMessage(error) {
   switch (error?.code) {
     case "auth_denied":
     case "popup_closed":
       return t("errors.authDenied");
+    case "not_tester":
+      return t("errors.notTester");
     case "config_missing":
       return t("splash.configMissing");
     case "gis_unavailable":
@@ -162,19 +154,13 @@ function splashErrorMessage(error) {
   }
 }
 
-/** Prefer an active Supabase session, then Google Drive, then local mode. */
+/** Prefer an active Supabase session, then local mode. */
 async function resolveSession() {
-  const driveSession = auth.restoreExistingSession();
-  const driveProfile = driveSession?.profile || null;
-
   if (supabase.isConfigured()) {
     const profile = await supabase.restoreSession();
     if (profile) return { profile, mode: "supabase" };
   }
-
-  return driveProfile
-    ? { profile: driveProfile, mode: "drive" }
-    : { profile: null, mode: "guest" };
+  return { profile: null, mode: "guest" };
 }
 
 async function handleSplashClick() {
@@ -200,53 +186,27 @@ async function handleSplashClick() {
 
 /* ----------------------------- App entry -------------------------------- */
 
-function importErrorMessage(code) {
-  if (code === "account_mismatch") return t("profile.importAccountMismatch");
-  if (code === "no_drive_data") return t("profile.importNoData");
-  return t("profile.importFailed");
-}
-
-function announceAccountResult(result) {
-  if (result?.signedIn) toast(t("profile.signedIn"), "success");
-
-  if (result?.importSummary) {
-    toast(t("profile.importDone", result.importSummary), "success");
-  }
-
-  if (result?.importError) {
-    toast(importErrorMessage(result.importError), "error");
-  }
-}
-
 async function openApp(profile, mode = "") {
   setSplashDisabled(true);
 
-  const detectedLocale = profile?.locale || auth.getLocale();
+  const detectedLocale = profile?.locale || navigator.language || "en";
   const detectedLanguage = detectLanguage(detectedLocale);
 
-  let result = null;
   try {
-    if (profile) drive.resetCache();
-    result = await store.init({ profile, detectedLanguage, mode });
+    await store.init({ profile, detectedLanguage, mode });
   } catch (error) {
     console.error(error);
-
-    if (error?.code === "auth_expired") auth.expireSession();
 
     elements.app.hidden = true;
     elements.splash.hidden = false;
 
     const message = error?.code === "auth_expired"
       ? t("errors.sessionExpired")
-      : error?.code === "invalid_json"
-        ? t("errors.storageCorrupt")
-        : mode === "supabase"
-          ? error?.code === "network_error"
-            ? t("errors.network")
-            : t("errors.accountLoad")
-          : profile
-            ? t("errors.driveLoad")
-            : t("errors.unknownError");
+      : mode === "supabase"
+        ? error?.code === "network_error"
+          ? t("errors.network")
+          : t("errors.accountLoad")
+        : t("errors.unknownError");
 
     setSplashWarning(message);
     return false;
@@ -257,7 +217,6 @@ async function openApp(profile, mode = "") {
   elements.view.innerHTML = "";
   applyChrome();
   showTab("cooking");
-  announceAccountResult(result);
 
   try {
     await runOnboarding({
@@ -404,6 +363,11 @@ function handleStoreEvent(event) {
   if (event.type === "save-error") {
     updateOfflineBanner();
 
+    if (event.error?.code === "data_too_large") {
+      toast(t("errors.dataTooLarge"), "error");
+      return;
+    }
+
     if (store.getMode() === "guest") {
       if (!offlineNotified) {
         offlineNotified = true;
@@ -451,14 +415,8 @@ function handleSessionExpired() {
         label: t("common.reauthenticate"),
         onClick: async () => {
           try {
-            if (store.getMode() === "supabase") {
-              await supabase.signInWithGoogle("signin");
-              return false;
-            }
-            auth.expireSession();
-            await auth.signIn();
-            store.retrySave();
-            return true;
+            await supabase.signInWithGoogle();
+            return false;
           } catch (error) {
             toast(splashErrorMessage(error), "error");
             return false;
@@ -500,25 +458,24 @@ async function performSignOut() {
       activeCleanup = null;
     }
 
+    const previousSettings = { ...store.getSettings() };
     cookingView.reset?.();
     if (store.getMode() === "supabase") await supabase.signOut();
-    else await auth.signOut();
     store.destroy();
-    drive.resetCache();
     await releaseWakeLock();
 
     setBackHandler(null);
     offlineNotified = false;
     setSplashWarning("");
 
-    const opened = await openApp(null);
-    if (!opened) {
-      elements.view.innerHTML = "";
-      elements.app.hidden = true;
-      elements.splash.hidden = false;
-      showSplashStatic();
-    }
-
+    await store.init({
+      mode: "guest",
+      detectedLanguage: previousSettings.language || detectLanguage(navigator.language),
+      guestSettings: previousSettings
+    });
+    elements.splash.hidden = true;
+    elements.app.hidden = false;
+    mountCurrent();
     applyChrome();
     toast(t("settings.signedOut"));
   } catch (error) {
@@ -567,13 +524,32 @@ async function boot() {
 
   bindEvents();
   bindKeyboardState();
-  prepareAuth();
+
+  const redirectError = supabase.consumeAuthRedirectError();
+  const redirectMessage = redirectError ? splashErrorMessage(redirectError) : "";
+  if (redirectMessage) setSplashWarning(redirectMessage);
 
   const session = await resolveSession();
-  if (wasOpen && (session.profile || store.hasLocalData())) {
+  const startMode = resolveStartMode({
+    hasProfile: Boolean(session.profile),
+    wasOpen,
+    hasLocalData: store.hasLocalData()
+  });
+
+  if (startMode !== "intro") {
     showSplashStatic({ ready: false });
     const opened = await openApp(session.profile, session.mode);
-    if (!opened) setSplashDisabled(false);
+    if (!opened) {
+      setSplashDisabled(false);
+      return;
+    }
+    if (redirectMessage) toast(redirectMessage, "error");
+    return;
+  }
+
+  elements.splash.hidden = false;
+  if (redirectMessage) {
+    showSplashStatic();
     return;
   }
 

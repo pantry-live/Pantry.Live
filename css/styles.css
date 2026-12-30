@@ -2143,23 +2143,12 @@ body.keyboard-open .tabbar {
   display: block;
 }
 
-.account-row .settings-row__desc {
-  margin-top: 8px;
+.account-row {
+  position: relative;
+  padding-right: 7.5rem;
 }
 
-.account-row .settings-row__title {
-  margin-top: 10px;
-}
-
-.account-row .account-name .badge {
-  font-size: 12.5px;
-  margin-left: auto;
-}
-
-.account-row .settings-row__desc {
-  margin-top: 10px;
-}
-
+.account-row .settings-row__desc,
 .account-row .settings-row__title {
   margin-top: 10px;
 }
@@ -2169,6 +2158,13 @@ body.keyboard-open .tabbar {
   display: flex;
   align-items: center;
   gap: 10px;
+}
+
+.account-row__badge {
+  position: absolute;
+  top: 14px;
+  right: 0;
+  font-size: 12.5px;
 }
 
 /* ------------------------------- Manual --------------------------------- */

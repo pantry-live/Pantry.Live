@@ -6,9 +6,7 @@
  * local cache; this module only reads and writes the remote copy.
  */
 
-const INTENT_KEY = "pantry.supabase.intent.v1";
-const INTENT_TTL_MS = 10 * 60 * 1000;
-const INTENTS = new Set(["signin", "import-drive"]);
+export const MAX_DATA_BYTES = 2 * 1024 * 1024;
 
 class SupabaseError extends Error {
   constructor(message, code = "supabase_error", status = 0) {
@@ -41,6 +39,25 @@ export function isConfigured() {
 export function setClientForTesting(nextClient) {
   testClient = nextClient || null;
   client = null;
+}
+
+export function dataByteSize(data) {
+  const compact = JSON.stringify(data);
+  let separators = 0;
+  let inString = false;
+  let escaped = false;
+  for (const char of compact) {
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (char === "\\") escaped = true;
+      else if (char === '"') inString = false;
+    } else if (char === '"') {
+      inString = true;
+    } else if (char === ":" || char === ",") {
+      separators += 1;
+    }
+  }
+  return new TextEncoder().encode(compact).byteLength + separators;
 }
 
 async function loadCreateClient() {
@@ -83,7 +100,7 @@ function profileFromUser(user) {
     name,
     email,
     locale: String(meta.locale || ""),
-    googleSub: String(google?.id || google?.identity_data?.sub || meta.sub || "")
+    googleSub: String(google?.identity_data?.sub || google?.provider_id || meta.sub || "")
   };
 }
 
@@ -114,6 +131,12 @@ function mapError(error, fallbackCode = "supabase_error") {
   ) {
     return new SupabaseError(message, "network_error");
   }
+  if (
+    code === "23514" ||
+    /pantry_data_size|pantry_data_is_object|data is too large/i.test(message)
+  ) {
+    return new SupabaseError(message, "data_too_large", status || 413);
+  }
   if (status === 403 || code === "42501" || /row-level security|permission denied/i.test(message)) {
     return new SupabaseError(message, "permission_denied", status || 403);
   }
@@ -128,46 +151,15 @@ async function requireSession(target) {
   return session;
 }
 
-/* ------------------------------ Intents --------------------------------- */
-
-function readIntent() {
-  try {
-    const raw = sessionStorage.getItem(INTENT_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object") return null;
-    if (!INTENTS.has(parsed.intent)) return null;
-    if (!Number.isFinite(parsed.at) || Date.now() - parsed.at > INTENT_TTL_MS) return null;
-    return parsed.intent;
-  } catch {
-    return null;
-  }
-}
-
-function writeIntent(intent) {
-  try {
-    sessionStorage.setItem(INTENT_KEY, JSON.stringify({ intent, at: Date.now() }));
-  } catch {
-    /* Storage can be blocked; the sign-in itself still works. */
-  }
-}
-
-function clearIntent() {
-  try {
-    sessionStorage.removeItem(INTENT_KEY);
-  } catch {
-    /* Ignore. */
-  }
-}
-
-/** Read and remove a pending sign-in intent ("signin" or "import-drive"). */
-export function consumeIntent() {
-  const intent = readIntent();
-  clearIntent();
-  return intent || "";
-}
-
 /* -------------------------------- Auth ---------------------------------- */
+
+async function clearLocalSession(target) {
+  try {
+    await target.auth.signOut({ scope: "local" });
+  } catch {
+    /* Storage may already be gone; there is nothing else to clear locally. */
+  }
+}
 
 export async function restoreSession() {
   if (!isConfigured()) return null;
@@ -178,7 +170,7 @@ export async function restoreSession() {
     if (error) throw mapError(error);
     return profileFromUser(data?.session?.user);
   } catch (error) {
-    if (error?.code === "config_missing") throw error;
+    if (error?.code === "auth_expired") await clearLocalSession(target);
     return null;
   }
 }
@@ -190,38 +182,70 @@ function redirectUrl() {
   return `${origin}${pathname}`;
 }
 
-export async function signInWithGoogle(intent = "signin") {
+export async function signInWithGoogle() {
   const target = await requireClient();
-  writeIntent(INTENTS.has(intent) ? intent : "signin");
+  const { error } = await target.auth.signInWithOAuth({
+    provider: "google",
+    options: { redirectTo: redirectUrl() }
+  });
+  if (error) throw mapError(error, "auth_error");
+}
 
-  try {
-    const { error } = await target.auth.signInWithOAuth({
-      provider: "google",
-      options: { redirectTo: redirectUrl() }
-    });
-    if (error) throw mapError(error, "auth_error");
-  } catch (error) {
-    clearIntent();
-    throw error;
+export function consumeAuthRedirectError() {
+  const win = globalThis.window;
+  const location = win?.location;
+  if (!location) return null;
+
+  const query = new URLSearchParams(location.search || "");
+  const fragment = new URLSearchParams(String(location.hash || "").replace(/^#/, ""));
+  const read = (key) => fragment.get(key) || query.get(key) || "";
+
+  const error = read("error");
+  const errorCode = read("error_code");
+  const description = read("error_description");
+  if (!error && !errorCode && !description) return null;
+
+  for (const key of ["error", "error_code", "error_description", "code", "sb"]) {
+    query.delete(key);
+    fragment.delete(key);
   }
+
+  const search = query.toString();
+  const hash = fragment.toString();
+  const cleaned = `${location.pathname || "/"}${search ? `?${search}` : ""}${hash ? `#${hash}` : ""}`;
+  try {
+    win.history?.replaceState?.(win.history?.state ?? null, "", cleaned);
+  } catch {
+    /* URL cleanup is best-effort; the error still reaches the UI. */
+  }
+
+  const text = `${error} ${errorCode} ${description}`.toLowerCase();
+  let code = "auth_error";
+  if (
+    errorCode.toLowerCase() === "signup_disabled"
+    || /signup_disabled|tester|allowlist|allow list|not on the .*list|signups? not allowed|not allowed for this instance/.test(text)
+  ) {
+    code = "not_tester";
+  } else if (/access_denied|user denied|popup_closed|cancelled|canceled/.test(text)) {
+    code = "auth_denied";
+  } else if (/network|fetch|timeout/.test(text)) {
+    code = "network_error";
+  }
+
+  return { code };
 }
 
 export async function signOut() {
+  if (!isConfigured()) return;
   const target = await requireClient();
-  const { error } = await target.auth.signOut();
-  if (error) throw mapError(error);
+  await clearLocalSession(target);
 }
 
 export async function deleteAccount() {
   const target = await requireClient();
   const { error } = await target.rpc("delete_my_account");
   if (error) throw mapError(error);
-
-  try {
-    await target.auth.signOut();
-  } catch {
-    /* The account is already gone; local sign-out is best effort. */
-  }
+  await clearLocalSession(target);
 }
 
 /* ------------------------------ Storage --------------------------------- */
@@ -241,6 +265,9 @@ export async function loadData() {
 }
 
 export async function saveData(data) {
+  if (dataByteSize(data) > MAX_DATA_BYTES) {
+    throw new SupabaseError("Data is too large.", "data_too_large", 413);
+  }
   const target = await requireClient();
   const session = await requireSession(target);
 

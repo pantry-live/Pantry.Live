@@ -19,7 +19,11 @@ const USER = {
   id: "user-uuid-1",
   email: "cook@example.com",
   user_metadata: { full_name: "Test Cook", locale: "nl" },
-  identities: [{ provider: "google", id: "google-sub-123" }]
+  identities: [{
+    provider: "google",
+    id: "supabase-identity-uuid",
+    identity_data: { sub: "google-sub-123" }
+  }]
 };
 
 function createFake({ session = { user: USER }, row = null, fail } = {}) {
@@ -41,10 +45,11 @@ function createFake({ session = { user: USER }, row = null, fail } = {}) {
         if (fail?.signIn) return { data: null, error: fail.signIn };
         return { data: { url: "https://accounts.google.com" }, error: null };
       },
-      async signOut() {
-        calls.push({ type: "signOut" });
+      async signOut(options) {
+        calls.push({ type: "signOut", options });
+        if (fail?.signOut) return { error: fail.signOut };
         activeSession = null;
-        return { error: fail?.signOut || null };
+        return { error: null };
       }
     },
     from(table) {
@@ -100,6 +105,11 @@ async function withConfig(fn, config = {
 
 const supabase = await import("../js/supabase.js");
 
+test("dataByteSize matches the Postgres jsonb text size", () => {
+  const data = { a: 1, b: [1, 2], c: { d: "x,y" } };
+  assert.equal(supabase.dataByteSize(data), 40);
+});
+
 test("without config, session restore is null and storage fails config_missing", async () => {
   await withConfig(async () => {
     supabase.setClientForTesting(null);
@@ -123,28 +133,25 @@ test("restoreSession maps the Supabase user and Google identity", async () => {
   });
 });
 
-test("Google sign-in redirects to the current page and stores the intent", async () => {
+test("Google sign-in redirects to the current page", async () => {
   await withConfig(async () => {
     const fake = createFake();
     supabase.setClientForTesting(fake);
 
-    await supabase.signInWithGoogle("import-drive");
+    await supabase.signInWithGoogle();
     const call = fake.calls.find((item) => item.type === "signInWithOAuth");
     assert.equal(call.options.provider, "google");
     assert.equal(call.options.options.redirectTo, "http://localhost/index.html");
-    assert.equal(supabase.consumeIntent(), "import-drive");
-    assert.equal(supabase.consumeIntent(), "");
   });
 });
 
-test("a failed sign-in clears its intent", async () => {
+test("a failed sign-in maps to auth_error", async () => {
   await withConfig(async () => {
     supabase.setClientForTesting(createFake({
       fail: { signIn: { message: "Provider not enabled", status: 400 } }
     }));
 
     await assert.rejects(() => supabase.signInWithGoogle(), (error) => error.code === "auth_error");
-    assert.equal(supabase.consumeIntent(), "");
   });
 });
 
@@ -155,6 +162,78 @@ test("a denied Google sign-in maps to auth_denied", async () => {
     }));
 
     await assert.rejects(() => supabase.signInWithGoogle(), (error) => error.code === "auth_denied");
+  });
+});
+
+test("redirect errors map a tester allowlist rejection and clean the URL", async () => {
+  await withConfig(async () => {
+    const replaced = [];
+    window.location = {
+      origin: "http://localhost",
+      pathname: "/index.html",
+      search: "?error=access_denied&error_code=unexpected_failure&error_description=This+Google+account+is+not+on+the+Pantry+tester+allowlist.&sb=callback",
+      hash: ""
+    };
+    window.history = {
+      state: { keep: true },
+      replaceState(state, title, url) {
+        replaced.push({ state, title, url });
+      }
+    };
+
+    assert.deepEqual(supabase.consumeAuthRedirectError(), { code: "not_tester" });
+    assert.deepEqual(replaced, [{ state: { keep: true }, title: "", url: "/index.html" }]);
+  });
+});
+
+test("Supabase signup_disabled callback errors map to the tester rejection", async () => {
+  await withConfig(async () => {
+    window.location = {
+      origin: "http://localhost",
+      pathname: "/index.html",
+      search: "?error=access_denied&error_code=signup_disabled&error_description=Signups+not+allowed+for+this+instance",
+      hash: ""
+    };
+    window.history = { replaceState() {} };
+
+    assert.deepEqual(supabase.consumeAuthRedirectError(), { code: "not_tester" });
+  });
+});
+
+test("a genuine Google denial still maps to auth_denied", async () => {
+  await withConfig(async () => {
+    window.location = {
+      origin: "http://localhost",
+      pathname: "/index.html",
+      search: "?error=access_denied&error_code=access_denied&error_description=User+denied+the+request",
+      hash: ""
+    };
+    window.history = { replaceState() {} };
+
+    assert.deepEqual(supabase.consumeAuthRedirectError(), { code: "auth_denied" });
+  });
+});
+
+test("redirect errors in the hash map denial and ignore unrelated URLs", async () => {
+  await withConfig(async () => {
+    window.location = {
+      origin: "http://localhost",
+      pathname: "/index.html",
+      search: "",
+      hash: "#error=access_denied&error_description=User+denied"
+    };
+    window.history = { replaceState() {} };
+    assert.deepEqual(supabase.consumeAuthRedirectError(), { code: "auth_denied" });
+
+    let cleaned = false;
+    window.location = { origin: "http://localhost", pathname: "/index.html", search: "?tab=profile", hash: "" };
+    window.history = {
+      replaceState() {
+        cleaned = true;
+      }
+    };
+    assert.equal(supabase.consumeAuthRedirectError(), null);
+    assert.equal(cleaned, false);
   });
 });
 
@@ -191,19 +270,52 @@ test("storage errors are mapped to stable codes", async () => {
   });
 });
 
-test("signOut ends the session and deleteAccount calls the RPC then signs out", async () => {
+test("signOut is device-local and deleteAccount calls the RPC then signs out", async () => {
   await withConfig(async () => {
     const fake = createFake();
     supabase.setClientForTesting(fake);
 
     await supabase.signOut();
-    assert.ok(fake.calls.some((item) => item.type === "signOut"));
+    assert.deepEqual(fake.calls.filter((item) => item.type === "signOut"), [
+      { type: "signOut", options: { scope: "local" } }
+    ]);
 
     fake.calls.length = 0;
     await supabase.deleteAccount();
     assert.deepEqual(fake.calls.filter((item) => ["rpc", "signOut"].includes(item.type)), [
       { type: "rpc", name: "delete_my_account" },
-      { type: "signOut" }
+      { type: "signOut", options: { scope: "local" } }
     ]);
+  });
+});
+
+test("signOut still resolves when the local SDK call fails", async () => {
+  await withConfig(async () => {
+    const fake = createFake({ fail: { signOut: { message: "Failed to fetch" } } });
+    supabase.setClientForTesting(fake);
+    await supabase.signOut();
+    assert.equal(fake.calls.filter((item) => item.type === "signOut").length, 1);
+  });
+});
+
+test("an expired session is cleared locally during restore", async () => {
+  await withConfig(async () => {
+    const fake = createFake({
+      fail: { session: { message: "JWT expired", status: 401 } }
+    });
+    supabase.setClientForTesting(fake);
+    assert.equal(await supabase.restoreSession(), null);
+    assert.ok(fake.calls.some((item) => item.type === "signOut"
+      && item.options?.scope === "local"));
+  });
+});
+
+test("saveData rejects documents above the 2 MiB limit before upload", async () => {
+  await withConfig(async () => {
+    const fake = createFake();
+    supabase.setClientForTesting(fake);
+    const huge = { version: 1, recipes: [], blob: "x".repeat(2 * 1024 * 1024 + 1) };
+    await assert.rejects(() => supabase.saveData(huge), (error) => error.code === "data_too_large");
+    assert.equal(fake.calls.some((item) => item.type === "upsert"), false);
   });
 });
